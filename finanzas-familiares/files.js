@@ -1,5 +1,5 @@
 import { activeRows, amountOf, catLabel, kinds, methods, moveLabel, totals, validDate } from './model.js?v=5';
-import { personName, sorted } from './views.js?v=6';
+import { personName, sorted } from './views.js?v=7';
 
 const FORMAT = 'saldo-claro/1';
 const MAX_FILE_SIZE = 45 * 1024 * 1024;

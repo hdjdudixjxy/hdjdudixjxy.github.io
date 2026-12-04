@@ -42,13 +42,11 @@ export function entry(configured, user = null, progress = '') {
   const story = `<div class="entry-story"><h1>Las cuentas de casa, claras.</h1><p>Movimientos, presupuesto y metas en un solo espacio para tu hogar.</p></div>`;
   if (progress) return `<div class="entry-page">${brand()}<div class="entry-center"><div class="entry-grid">${story}<section class="card entry-card"><h2 role="status">${h(progress)}</h2></section></div></div></div>`;
   if (user) return `<div class="entry-page">${brand()}<div class="entry-center"><div class="entry-grid">${story}
-    <section class="card entry-card"><h2>Unirme al hogar</h2><p class="muted">${h(user.email)}</p>
-    <form id="join-house-form" class="stack"><label class="field">Código de invitación<input name="code" maxlength="32" spellcheck="false" required></label><button class="btn primary">Unirme al hogar</button><p class="notice error" data-form-message></p></form>
+    <section class="card entry-card stack"><h2>Acceso pendiente</h2><p class="muted">La cuenta ${h(user.email)} aún no tiene asignado un perfil del hogar.</p>
     <button class="link-button" data-action="exit">Cerrar sesión</button></section></div></div></div>`;
   return `<div class="entry-page">${brand()}<div class="entry-center"><div class="entry-grid">${story}
     <section class="card entry-card"><h2>${configured ? 'Iniciar sesión' : 'Conexión en preparación'}</h2><p class="muted">${configured ? 'Tu sesión se mantendrá abierta en este navegador.' : 'El historial familiar estará disponible aquí cuando se active Supabase.'}</p>
-    ${configured ? `<form id="sign-in-link-form" class="stack"><label class="field">Correo electrónico<input name="email" type="email" autocomplete="username" required></label><button class="btn primary" type="submit">Enviarme enlace de acceso</button><p class="notice error" data-form-message role="status"></p></form>
-    <details class="dialog-state"><summary>Entrar con contraseña</summary><form id="sign-in-form" class="stack"><label class="field">Correo de la cuenta<input name="email" type="email" autocomplete="username" required></label><label class="field">Contraseña de Saldo Claro<input name="password" type="password" autocomplete="current-password" required></label><button class="btn" type="submit">Entrar</button><p class="notice error" data-form-message role="status"></p></form></details>` : ''}</section></div></div></div>`;
+    ${configured ? `<form id="sign-in-form" class="stack"><label class="field">Correo electrónico<input name="email" type="email" autocomplete="username" required></label><label class="field">Contraseña de Saldo Claro<input name="password" type="password" autocomplete="current-password" required></label><button class="btn primary" type="submit">Entrar</button><p class="notice error" data-form-message role="status"></p></form>` : ''}</section></div></div></div>`;
 }
 
 export function options(items, selected = '') {
@@ -224,14 +222,13 @@ export function budgetPage({ data, budgetMonth }) {
   }).join('') : `<div class="card card-body">${empty('Sin límites para este mes', 'Elige una categoría para fijar un presupuesto mensual.')}</div>`}</div>`;
 }
 
-export function settingsPage({ data, user, syncError }) {
-  const owner = data.household.owner_id === user.id;
+export function settingsPage({ data, syncError }) {
   const pendingPartner = data.members.length === 1 && data.household.partner_name;
   return `${heading('Ajustes', 'Administra los perfiles y tus copias de respaldo.')}
   <div class="half"><section class="card card-body stack"><div><h2>${h(data.household.name)}</h2><p class="hint">${data.members.length} de 2 perfiles</p></div>
   <ul class="clean-list">${data.members.map(member => `<li class="record-line"><strong>${h(member.display_name)}</strong><span class="pill">${data.household.owner_id === member.user_id ? 'Propietario' : 'Miembro'}</span></li>`).join('')}
   ${pendingPartner ? `<li class="record-line"><strong>${h(pendingPartner)}</strong><span class="pill warn">Acceso pendiente</span></li>` : ''}</ul>
-  <div class="actions">${owner && pendingPartner ? '<button class="btn primary" data-action="invite">Crear invitación</button>' : ''}<button class="btn" data-action="set-password">Configurar mi contraseña</button><button class="link-button" data-action="exit">Cerrar sesión</button></div></section>
+  <div class="actions"><button class="btn" data-action="set-password">Cambiar mi contraseña</button><button class="link-button" data-action="exit">Cerrar sesión</button></div></section>
   <section class="card card-body stack"><div><h2>Historial y respaldo</h2><p class="hint">Descarga tus movimientos o un respaldo de los registros, metas, inversiones y presupuestos.</p></div>
   <div class="actions"><button class="btn" data-action="export-all">Exportar CSV</button><button class="btn" data-action="backup">Descargar respaldo</button><button class="btn primary" data-action="import">Importar historial</button></div></section>
   <section class="card card-body"><div class="card-head"><div><h2>Conexión</h2><p>${syncError ? 'Revisa el estado de tu proyecto y vuelve a intentar.' : 'Los cambios del hogar se sincronizan con Supabase.'}</p></div><button class="btn" data-action="reload">Actualizar</button></div></section></div>`;

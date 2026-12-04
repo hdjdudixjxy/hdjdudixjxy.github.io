@@ -20,6 +20,10 @@ create table if not exists public.sc_setup (
   household_id uuid unique references public.sc_households(id)
 );
 
+alter table public.sc_setup add column if not exists partner_email text
+  check (partner_email = lower(btrim(partner_email)) and partner_email <> owner_email
+    and char_length(partner_email) <= 254 and partner_email ~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$');
+
 create table if not exists public.sc_members (
   user_id uuid primary key references auth.users(id),
   household_id uuid not null references public.sc_households(id),
@@ -143,6 +147,9 @@ declare
 begin
   perform 1 from public.sc_households where id = space_id and owner_id = actor for update;
   if not found then raise exception 'Solo la persona propietaria puede invitar.'; end if;
+  if exists (select 1 from public.sc_setup where household_id = space_id and partner_email is not null) then
+    raise exception 'El segundo perfil ya tiene una cuenta asignada.';
+  end if;
   if (select count(*) from public.sc_members where household_id = space_id) >= 2 then raise exception 'El hogar ya tiene dos perfiles.'; end if;
   if address is null or char_length(address) > 254 or address !~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$' then
     raise exception 'Escribe un correo válido.';
@@ -174,6 +181,9 @@ begin
   if space_id is null then raise exception 'El código no está disponible para esta cuenta.'; end if;
   select partner_name into partner from public.sc_households where id = space_id for update;
   if partner is null then raise exception 'El segundo perfil aún no está preparado.'; end if;
+  if exists (select 1 from public.sc_setup where household_id = space_id and partner_email is not null) then
+    raise exception 'Este perfil se vincula al iniciar sesión con su propia cuenta.';
+  end if;
   update public.sc_invites set expires_at = now()
   where household_id = space_id and token_digest = key_hash and invited_email = address and expires_at > now();
   if not found then raise exception 'El código no está disponible para esta cuenta.'; end if;
@@ -279,8 +289,23 @@ begin
   select lower(email) into address from auth.users where id = actor and email_confirmed_at is not null;
   if address is null then return null; end if;
 
-  select * into setup from public.sc_setup where singleton and owner_email = address for update;
+  select * into setup from public.sc_setup where singleton and address in (owner_email, partner_email) for update;
   if not found then return null; end if;
+  space_id := public.sc_my_household();
+  if space_id is not null then return space_id; end if;
+
+  if address = setup.partner_email then
+    if setup.household_id is null then raise exception 'La cuenta principal debe abrir el hogar primero.'; end if;
+    perform 1 from public.sc_households where id = setup.household_id for update;
+    if (select count(*) from public.sc_members where household_id = setup.household_id) >= 2 then
+      raise exception 'El hogar ya tiene dos perfiles.';
+    end if;
+    insert into public.sc_members(user_id, household_id, display_name)
+    values (actor, setup.household_id, setup.partner_name)
+    on conflict (user_id) do nothing;
+    return public.sc_my_household();
+  end if;
+
   if setup.household_id is not null then return public.sc_my_household(); end if;
 
   insert into public.sc_households(name, owner_id, partner_name)
@@ -299,8 +324,9 @@ as $$
 declare address text := lower(btrim(event->'user'->>'email'));
 begin
   if address is not null and (
-    exists (select 1 from public.sc_setup where singleton and owner_email = address)
+    exists (select 1 from public.sc_setup where singleton and address in (owner_email, partner_email))
     or exists (select 1 from public.sc_invites i where i.invited_email = address and i.expires_at > now()
+      and not exists (select 1 from public.sc_setup s where s.household_id = i.household_id and s.partner_email is not null)
       and (select count(*) from public.sc_members m where m.household_id = i.household_id) < 2)
   ) then return '{}'::jsonb; end if;
   return jsonb_build_object('error',jsonb_build_object('http_code',403,'message','Este hogar admite solo sus dos cuentas autorizadas.'));

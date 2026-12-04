@@ -1,10 +1,10 @@
 import { currency, today, goalProgress, parseMoney, filterRows } from './model.js?v=5';
-import { cloudStore, hasSavedSession, projectConfig } from './store.js?v=6';
+import { cloudStore, hasSavedSession, projectConfig } from './store.js?v=7';
 import { escape as h, layout, entry, navigation, summaryPage, movementPage, movementResults, goalPage,
-  investmentPage, budgetPage, settingsPage, personName } from './views.js?v=6';
+  investmentPage, budgetPage, settingsPage, personName } from './views.js?v=7';
 import { moveForm, adaptMove, readMove, goalForm, readGoal, projectForm, readProject, budgetForm, readBudget,
-  confirmVoid, formFooter } from './forms.js?v=6';
-import { readImport, importStats, exportCsv, exportBackup } from './files.js?v=6';
+  confirmVoid, formFooter } from './forms.js?v=7';
+import { readImport, importStats, exportCsv, exportBackup } from './files.js?v=7';
 
 const root = document.querySelector('#app');
 const dialog = document.querySelector('#dialog');
@@ -23,9 +23,9 @@ let stopAuth;
 let refreshTimer;
 let storePromise;
 
-function getStore(options) {
+function getStore() {
   if (!storePromise) {
-    storePromise = cloudStore(state.config, options).catch(error => {
+    storePromise = cloudStore(state.config).catch(error => {
       storePromise = null;
       throw error;
     });
@@ -46,8 +46,7 @@ function friendly(error) {
   if (error?.code === '23514') return 'Hay un dato que no cumple las reglas del formulario. Revisa la fecha, la categoría y el medio.';
   if (error?.code === '42501') return 'La cuenta no tiene permiso para esta operación.';
   if (error?.code === 'invalid_credentials') return 'Revisa el correo electrónico y la contraseña.';
-  if (error?.code === 'email_not_confirmed') return 'La cuenta necesita confirmar su correo electrónico.';
-  if (error?.code === 'over_email_send_rate_limit') return 'Espera un momento antes de pedir otro enlace.';
+  if (error?.code === 'email_not_confirmed') return 'La cuenta aún está pendiente de habilitación.';
   if (['session_not_found', 'refresh_token_not_found', 'refresh_token_already_used'].includes(error?.code)) return 'La sesión venció. Vuelve a iniciar sesión.';
   if (error?.name === 'AuthRetryableFetchError') return 'Revisa tu conexión y vuelve a intentarlo.';
   return error?.message || 'No se pudo completar la operación. Vuelve a intentarlo.';
@@ -249,29 +248,24 @@ async function signIn(form) {
 }
 
 async function start() {
-  const params = new URLSearchParams(window.location.hash.slice(1));
-  const linkError = params.has('error') || params.has('error_code');
-  const hasCallback = params.has('access_token') || linkError;
-  const savedSession = state.config && hasSavedSession(state.config);
-  if (!state.config || (!hasCallback && !savedSession)) {
+  const fragment = new URLSearchParams(window.location.hash.slice(1));
+  if (fragment.has('access_token') || fragment.has('error_code')) {
+    window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
+  }
+  if (!state.config || !hasSavedSession(state.config)) {
     renderRoot();
     return;
   }
 
   root.innerHTML = entry(true, null, 'Abriendo tu hogar…');
-  const pageUrl = window.location.pathname + window.location.search;
   try {
-    const store = linkError && !savedSession ? null : await getStore({ handleCallback: hasCallback && !linkError });
-    const user = await store?.currentUser();
+    const store = await getStore();
+    const user = await store.currentUser();
     if (user) await openHousehold(store, user);
-    else if (hasCallback) {
-      throw new Error('El enlace ya no está disponible. Pide uno nuevo para iniciar sesión.');
-    } else renderRoot();
+    else renderRoot();
   } catch (error) {
     renderRoot();
-    formMessage(root.querySelector('#sign-in-link-form'), friendly(error));
-  } finally {
-    if (hasCallback) window.history.replaceState(window.history.state, '', pageUrl);
+    formMessage(root.querySelector('#sign-in-form'), friendly(error));
   }
 }
 
@@ -353,25 +347,12 @@ const actions = {
   backup: () => exportBackup(state.data),
   import: openImport,
   reload: async () => notify(await refreshData({ rebuild: true }) ? 'Historial actualizado.' : 'No se pudo actualizar. Revisa la conexión.'),
-  invite: () => modal('Invitar a tu hogar', `<form id="invite-form"><label class="field">Correo de la otra cuenta<input name="email" type="email" maxlength="254" required></label><p class="hint dialog-state">Genera un código de un solo uso para la cuenta de tu pareja. Estará disponible 48 horas.</p>${formFooter('Generar código')}</form>`),
-  'set-password': () => modal('Configurar mi contraseña', `<form id="set-password-form" class="stack"><label class="field">Nueva contraseña<input name="password" type="password" autocomplete="new-password" minlength="8" required></label><label class="field">Confirmar contraseña<input name="confirmation" type="password" autocomplete="new-password" minlength="8" required></label>${formFooter('Guardar contraseña')}</form>`),
-  'copy-invite': async () => {
-    const input = dialog.querySelector('[data-invite-code]');
-    if (!input) return;
-    try { await navigator.clipboard.writeText(input.value); notify('Código copiado.'); }
-    catch { input.focus(); input.select(); }
-  },
+  'set-password': () => modal('Cambiar mi contraseña', `<form id="set-password-form" class="stack"><label class="field">Nueva contraseña<input name="password" type="password" autocomplete="new-password" minlength="8" required></label><label class="field">Confirmar contraseña<input name="confirmation" type="password" autocomplete="new-password" minlength="8" required></label>${formFooter('Guardar contraseña')}</form>`),
   'mobile-menu': () => modal('Más opciones', '<div class="actions"><button class="btn" data-view="budgets">Presupuesto</button><button class="btn" data-view="settings">Ajustes</button><button class="link-button" data-action="exit">Salir</button></div>'),
 };
 
 const submissions = {
   'sign-in-form': signIn,
-  'sign-in-link-form': async form => {
-    const email = String(new FormData(form).get('email')).trim();
-    const store = await getStore();
-    await store.sendLink(email);
-    formMessage(form, 'Revisa tu correo y abre el enlace de acceso.', 'good');
-  },
   'set-password-form': async form => {
     const fields = new FormData(form);
     const password = fields.get('password');
@@ -379,12 +360,6 @@ const submissions = {
     await state.store.changePassword(password);
     if (form.isConnected && dialog.open) dialog.close();
     notify('Contraseña guardada.');
-  },
-  'join-house-form': async form => {
-    const fields = new FormData(form);
-    await state.store.join(fields.get('code'));
-    await refreshData({ rebuild: true, onboarding: true });
-    notify('Ya formas parte del hogar.');
   },
   'move-form': form => saveRecord(form, 'moves', readMove(form), currentModal.row, 'Movimiento guardado.'),
   'void-form': form => {
@@ -398,11 +373,6 @@ const submissions = {
     const row = currentModal.row || state.data.budgets.find(item => item.month === fields.month && item.category === fields.category);
     state.budgetMonth = fields.month.slice(0, 7);
     return saveRecord(form, 'budgets', row ? { limit_cents: fields.limit_cents } : fields, row, 'Límite guardado.');
-  },
-  'invite-form': async form => {
-    const token = await state.store.invite(new FormData(form).get('email'));
-    if (!form.isConnected) return;
-    modal('Código de invitación', `<p>Comparte este código con tu pareja. Lo usará al iniciar sesión con la cuenta indicada.</p><label class="field">Código<input value="${h(token)}" data-invite-code readonly></label><div class="actions dialog-actions"><button class="btn primary" data-action="copy-invite">Copiar código</button><button class="btn" data-action="close-dialog">Cerrar</button></div>`);
   },
   'import-form': async form => {
     if (state.mode !== 'cloud' || !currentModal.payload) throw new Error('Selecciona un historial en el hogar de Supabase.');

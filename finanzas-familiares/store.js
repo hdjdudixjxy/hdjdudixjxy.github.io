@@ -1,4 +1,4 @@
-import { cloudConfig } from './config.js?v=5';
+import { cloudConfig } from './config.js?v=7';
 
 const SDK_URLS = [
   'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.89.0/dist/umd/supabase.js',
@@ -66,11 +66,11 @@ function checked(result) {
   return result.data;
 }
 
-export async function cloudStore(config, { handleCallback = false } = {}) {
+export async function cloudStore(config) {
   const createClient = await loadSdk();
   const storageKey = sessionKey(config);
   const client = createClient(config.url, config.key, {
-    auth: { storageKey, persistSession: true, autoRefreshToken: true, detectSessionInUrl: handleCallback, flowType: 'implicit' },
+    auth: { storageKey, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
   });
   const tables = { goals: 'sc_goals', projects: 'sc_projects', budgets: 'sc_budgets', moves: 'sc_moves' };
 
@@ -86,9 +86,6 @@ export async function cloudStore(config, { handleCallback = false } = {}) {
 
   return {
     mode: 'cloud',
-    async sendLink(email) {
-      checked(await client.auth.signInWithOtp({ email, options: { emailRedirectTo: config.redirect, shouldCreateUser: true } }));
-    },
     async currentUser() {
       if (!checked(await client.auth.getSession()).session) return null;
       return checked(await client.auth.getUser()).user;
@@ -126,8 +123,6 @@ export async function cloudStore(config, { handleCallback = false } = {}) {
       return { household, members, moves, goals, projects, budgets };
     },
     async activate() { return checked(await client.rpc('sc_activate_household')); },
-    async join(code) { return checked(await client.rpc('sc_join_household', { invite_code: code })); },
-    async invite(email) { return checked(await client.rpc('sc_create_invite', { recipient_email: email })); },
     async save(table, householdId, fields, current = null) {
       const resource = client.from(tables[table]);
       if (!current) return checked(await resource.insert({ ...fields, household_id: householdId }).select('id').single());
