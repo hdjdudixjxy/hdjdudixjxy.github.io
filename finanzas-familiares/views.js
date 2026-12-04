@@ -2,7 +2,7 @@ import {
   categories, methods, kinds, outgoing, incoming, saving, expenseCategories, allInstruments,
   currency, compactMoney, today, showDate, catLabel, moveLabel, methodLabel, amountOf, activeRows,
   totals, periodsFor, flowSeries, categoryTotals, goalProgress, investmentTotals, needsReview,
-} from './model.js';
+} from './model.js?v=3';
 
 export const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 const h = escape;

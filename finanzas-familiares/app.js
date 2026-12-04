@@ -1,10 +1,10 @@
-import { currency, today, goalProgress, parseMoney, filterRows } from './model.js';
-import { cloudStore, demoStore, savedCloudConfig, saveCloudConfig } from './store.js';
+import { currency, today, goalProgress, parseMoney, filterRows } from './model.js?v=3';
+import { cloudStore, demoStore, savedCloudConfig, saveCloudConfig } from './store.js?v=3';
 import { escape as h, layout, entry, navigation, summaryPage, movementPage, movementResults, goalPage,
-  investmentPage, budgetPage, settingsPage, personName } from './views.js';
+  investmentPage, budgetPage, settingsPage, personName } from './views.js?v=3';
 import { moveForm, adaptMove, readMove, goalForm, readGoal, projectForm, readProject, budgetForm, readBudget,
-  confirmVoid, connectForm, formFooter } from './forms.js';
-import { readImport, importStats, exportCsv, exportBackup } from './files.js';
+  confirmVoid, connectForm, formFooter } from './forms.js?v=3';
+import { readImport, importStats, exportCsv, exportBackup } from './files.js?v=3';
 
 const root = document.querySelector('#app');
 const dialog = document.querySelector('#dialog');

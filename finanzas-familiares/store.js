@@ -1,8 +1,11 @@
-import { cloudConfig } from './config.js';
-import { monthKey, today } from './model.js';
+import { cloudConfig } from './config.js?v=3';
+import { monthKey, today } from './model.js?v=3';
 
 const CONFIG_KEY = 'saldo-claro:public-cloud-config';
-const SDK_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.89.0/dist/umd/supabase.js';
+const SDK_URLS = [
+  'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.89.0/dist/umd/supabase.js',
+  'https://unpkg.com/@supabase/supabase-js@2.89.0/dist/umd/supabase.js',
+];
 let sdkLoad;
 
 export function validCloudConfig(config) {
@@ -36,19 +39,31 @@ export function saveCloudConfig(url, key) {
   return config;
 }
 
-function loadSdk() {
-  if (!sdkLoad) sdkLoad = new Promise((resolve, reject) => {
+function fetchSdk(url) {
+  return new Promise((resolve, reject) => {
     const script = document.createElement('script');
-    script.src = SDK_URL;
+    const error = new Error('No se pudo cargar la conexión a Supabase. Comprueba tu acceso a internet y vuelve a intentarlo.');
+    script.src = url;
     script.crossOrigin = 'anonymous';
     script.referrerPolicy = 'no-referrer';
-    script.onload = () => window.supabase?.createClient ? resolve(window.supabase.createClient) : reject(new Error('No se pudo iniciar la conexión a Supabase.'));
-    script.onerror = () => {
+    const failed = () => {
+      clearTimeout(timeout);
       script.remove();
-      reject(new Error('No se pudo cargar la conexión a Supabase. Comprueba tu acceso a internet y vuelve a intentarlo.'));
+      reject(error);
     };
+    const timeout = setTimeout(failed, 10_000);
+    script.onload = () => {
+      clearTimeout(timeout);
+      if (window.supabase?.createClient) resolve(window.supabase.createClient);
+      else failed();
+    };
+    script.onerror = failed;
     document.head.append(script);
-  }).catch(error => { sdkLoad = null; throw error; });
+  });
+}
+
+function loadSdk() {
+  if (!sdkLoad) sdkLoad = fetchSdk(SDK_URLS[0]).catch(() => fetchSdk(SDK_URLS[1])).catch(error => { sdkLoad = null; throw error; });
   return sdkLoad;
 }
 
