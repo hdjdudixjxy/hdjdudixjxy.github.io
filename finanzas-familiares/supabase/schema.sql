@@ -174,7 +174,8 @@ begin
   if space_id is null then raise exception 'El código no está disponible para esta cuenta.'; end if;
   select partner_name into partner from public.sc_households where id = space_id for update;
   if partner is null then raise exception 'El segundo perfil aún no está preparado.'; end if;
-  delete from public.sc_invites where household_id = space_id and token_digest = key_hash and invited_email = address and expires_at > now();
+  update public.sc_invites set expires_at = now()
+  where household_id = space_id and token_digest = key_hash and invited_email = address and expires_at > now();
   if not found then raise exception 'El código no está disponible para esta cuenta.'; end if;
   if (select count(*) from public.sc_members where household_id = space_id) >= 2 then raise exception 'El hogar ya tiene dos perfiles.'; end if;
   insert into public.sc_members(user_id, household_id, display_name) values (actor, space_id, partner);
@@ -291,6 +292,22 @@ begin
   update public.sc_setup set household_id = space_id, initial_history = null where singleton;
   return space_id;
 end $$;
+
+create or replace function public.sc_guard_signup(event jsonb) returns jsonb
+language plpgsql stable security definer set search_path = ''
+as $$
+declare address text := lower(btrim(event->'user'->>'email'));
+begin
+  if address is not null and (
+    exists (select 1 from public.sc_setup where singleton and owner_email = address)
+    or exists (select 1 from public.sc_invites i where i.invited_email = address and i.expires_at > now()
+      and (select count(*) from public.sc_members m where m.household_id = i.household_id) < 2)
+  ) then return '{}'::jsonb; end if;
+  return jsonb_build_object('error',jsonb_build_object('http_code',403,'message','Este hogar admite solo sus dos cuentas autorizadas.'));
+end $$;
+revoke execute on function public.sc_guard_signup(jsonb) from public, anon, authenticated;
+grant usage on schema public to supabase_auth_admin;
+grant execute on function public.sc_guard_signup(jsonb) to supabase_auth_admin;
 
 alter table public.sc_households enable row level security;
 alter table public.sc_setup enable row level security;

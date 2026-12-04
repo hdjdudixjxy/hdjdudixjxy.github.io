@@ -1,10 +1,10 @@
-import { currency, today, goalProgress, parseMoney, filterRows } from './model.js?v=4';
-import { cloudStore, projectConfig } from './store.js?v=4';
+import { currency, today, goalProgress, parseMoney, filterRows } from './model.js?v=5';
+import { cloudStore, projectConfig } from './store.js?v=5';
 import { escape as h, layout, entry, navigation, summaryPage, movementPage, movementResults, goalPage,
-  investmentPage, budgetPage, settingsPage, personName } from './views.js?v=4';
+  investmentPage, budgetPage, settingsPage, personName } from './views.js?v=5';
 import { moveForm, adaptMove, readMove, goalForm, readGoal, projectForm, readProject, budgetForm, readBudget,
-  confirmVoid, formFooter } from './forms.js?v=4';
-import { readImport, importStats, exportCsv, exportBackup } from './files.js?v=4';
+  confirmVoid, formFooter } from './forms.js?v=5';
+import { readImport, importStats, exportCsv, exportBackup } from './files.js?v=5';
 
 const root = document.querySelector('#app');
 const dialog = document.querySelector('#dialog');
@@ -36,6 +36,7 @@ function friendly(error) {
   if (error?.code === '42501') return 'La cuenta no tiene permiso para esta operación.';
   if (error?.code === 'invalid_credentials') return 'Revisa el correo electrónico y la contraseña.';
   if (error?.code === 'email_not_confirmed') return 'La cuenta necesita confirmar su correo electrónico.';
+  if (error?.code === 'over_email_send_rate_limit') return 'Espera un momento antes de pedir otro enlace.';
   return error?.message || 'No se pudo completar la operación. Vuelve a intentarlo.';
 }
 
@@ -204,25 +205,55 @@ async function saveRecord(form, table, fields, row, message) {
   notify(ok ? message : 'Se guardó el cambio. Actualiza la vista para comprobarlo.');
 }
 
-async function signIn(form) {
-  const fields = new FormData(form);
-  const store = await cloudStore(state.config);
-  let user;
+async function openHousehold(store, user) {
+  Object.assign(state, { mode: 'cloud', store, user });
+  stopAuth = store.onSignedOut(clearSession);
   try {
-    user = await store.signIn(String(fields.get('email')).trim(), String(fields.get('password')));
-    if (!form.isConnected) { await store.signOut(); return; }
-    Object.assign(state, { mode: 'cloud', store, user });
-    stopAuth = store.onSignedOut(clearSession);
     await store.activate();
     await refreshData({ rebuild: true, onboarding: true });
   } catch (error) {
-    if (user) {
-      stopAuth?.();
-      await store.signOut();
-      Object.assign(state, { mode: null, store: null, user: null, data: null });
-    }
-    form.elements.password.value = '';
+    stopAuth?.();
+    stopAuth = null;
+    Object.assign(state, { mode: null, store: null, user: null });
+    try { await store.signOut(); } catch { /* The session has been cleared locally. */ }
     throw error;
+  }
+}
+
+async function signIn(form) {
+  const fields = new FormData(form);
+  const store = await cloudStore(state.config);
+  try {
+    const user = await store.signIn(String(fields.get('email')).trim(), String(fields.get('password')));
+    await openHousehold(store, user);
+  } finally {
+    form.elements.password.value = '';
+  }
+}
+
+async function start() {
+  const params = new URLSearchParams(window.location.hash.slice(1));
+  const hasCallback = ['access_token', 'error', 'error_code'].some(key => params.has(key));
+  if (!state.config || !hasCallback) {
+    renderRoot();
+    return;
+  }
+
+  root.innerHTML = entry(true, null, 'Abriendo tu hogar…');
+  const pageUrl = window.location.pathname + window.location.search;
+  try {
+    if (params.has('error') || params.has('error_code')) {
+      throw new Error('El enlace ya no está disponible. Pide uno nuevo para iniciar sesión.');
+    }
+    const store = await cloudStore(state.config, { handleCallback: true });
+    const user = await store.callbackUser();
+    if (!user) throw new Error('El enlace ya no está disponible. Pide uno nuevo para iniciar sesión.');
+    await openHousehold(store, user);
+  } catch (error) {
+    renderRoot();
+    formMessage(root.querySelector('#sign-in-link-form'), friendly(error));
+  } finally {
+    window.history.replaceState(window.history.state, '', pageUrl);
   }
 }
 
@@ -305,6 +336,7 @@ const actions = {
   import: openImport,
   reload: async () => notify(await refreshData({ rebuild: true }) ? 'Historial actualizado.' : 'No se pudo actualizar. Revisa la conexión.'),
   invite: () => modal('Invitar a tu hogar', `<form id="invite-form"><label class="field">Correo de la otra cuenta<input name="email" type="email" maxlength="254" required></label><p class="hint dialog-state">Genera un código de un solo uso para la cuenta de tu pareja. Estará disponible 48 horas.</p>${formFooter('Generar código')}</form>`),
+  'set-password': () => modal('Configurar mi contraseña', `<form id="set-password-form" class="stack"><label class="field">Nueva contraseña<input name="password" type="password" autocomplete="new-password" minlength="8" required></label><label class="field">Confirmar contraseña<input name="confirmation" type="password" autocomplete="new-password" minlength="8" required></label>${formFooter('Guardar contraseña')}</form>`),
   'copy-invite': async () => {
     const input = dialog.querySelector('[data-invite-code]');
     if (!input) return;
@@ -316,6 +348,20 @@ const actions = {
 
 const submissions = {
   'sign-in-form': signIn,
+  'sign-in-link-form': async form => {
+    const email = String(new FormData(form).get('email')).trim();
+    const store = await cloudStore(state.config);
+    await store.sendLink(email);
+    formMessage(form, 'Revisa tu correo y abre el enlace de acceso.', 'good');
+  },
+  'set-password-form': async form => {
+    const fields = new FormData(form);
+    const password = fields.get('password');
+    if (password !== fields.get('confirmation')) throw new Error('Escribe la misma contraseña en ambos campos.');
+    await state.store.changePassword(password);
+    if (form.isConnected && dialog.open) dialog.close();
+    notify('Contraseña guardada.');
+  },
   'join-house-form': async form => {
     const fields = new FormData(form);
     await state.store.join(fields.get('code'));
@@ -399,4 +445,4 @@ window.addEventListener('online', scheduleRefresh);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) scheduleRefresh(); });
 setInterval(() => { if (state.mode === 'cloud' && state.data && !document.hidden) void refreshData(); }, 60_000);
 
-renderRoot();
+void start();

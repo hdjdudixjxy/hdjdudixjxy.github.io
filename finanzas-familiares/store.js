@@ -1,4 +1,4 @@
-import { cloudConfig } from './config.js?v=4';
+import { cloudConfig } from './config.js?v=5';
 
 const SDK_URLS = [
   'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.89.0/dist/umd/supabase.js',
@@ -57,9 +57,9 @@ function checked(result) {
   return result.data;
 }
 
-export async function cloudStore(config) {
+export async function cloudStore(config, { handleCallback = false } = {}) {
   const createClient = await loadSdk();
-  const client = createClient(config.url, config.key, { auth: { persistSession: false, autoRefreshToken: true, detectSessionInUrl: false } });
+  const client = createClient(config.url, config.key, { auth: { persistSession: false, autoRefreshToken: true, detectSessionInUrl: handleCallback, flowType: 'implicit' } });
   const tables = { goals: 'sc_goals', projects: 'sc_projects', budgets: 'sc_budgets', moves: 'sc_moves' };
 
   async function allRows(table, householdId, order = 'id') {
@@ -74,9 +74,17 @@ export async function cloudStore(config) {
 
   return {
     mode: 'cloud',
+    async sendLink(email) {
+      checked(await client.auth.signInWithOtp({ email, options: { emailRedirectTo: config.redirect, shouldCreateUser: true } }));
+    },
+    async callbackUser() {
+      if (!checked(await client.auth.getSession()).session) return null;
+      return checked(await client.auth.getUser()).user;
+    },
     async signIn(email, password) {
       return checked(await client.auth.signInWithPassword({ email, password })).user;
     },
+    async changePassword(password) { checked(await client.auth.updateUser({ password })); },
     async signOut() {
       try { await client.auth.signOut({ scope: 'local' }); } finally {
         await client.removeAllChannels();

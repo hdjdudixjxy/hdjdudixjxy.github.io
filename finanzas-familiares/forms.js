@@ -1,5 +1,5 @@
-import { allInstruments, categories, methods, kinds, investing, saving, expenseCategories, parseMoney, validDate, today, showDate, moveLabel } from './model.js?v=4';
-import { escape as h, categoryOptions, options, personName } from './views.js?v=4';
+import { allInstruments, categories, methods, kinds, investing, saving, expenseCategories, parseMoney, validDate, today, showDate, moveLabel } from './model.js?v=5';
+import { escape as h, categoryOptions, options, personName } from './views.js?v=5';
 
 function textField(label, name, value = '', max = 120, attrs = '') {
   return `<label class="field">${h(label)}<input name="${name}" value="${h(value)}" maxlength="${max}" ${attrs}></label>`;
