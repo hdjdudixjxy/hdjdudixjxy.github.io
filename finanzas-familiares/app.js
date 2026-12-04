@@ -9,7 +9,7 @@ import { readImport, importStats, exportCsv, exportBackup } from './files.js';
 const root = document.querySelector('#app');
 const dialog = document.querySelector('#dialog');
 const toast = document.querySelector('#notifications');
-const newFilters = (period = 'all') => ({ period, query: '', kind: '', category: '', subcategory: '', method: '', instrument: '', person: '', project: '', review: '', voided: false });
+const newFilters = (period = 'all') => ({ period, query: '', kind: '', flow: '', category: '', subcategory: '', method: '', instrument: '', person: '', project: '', review: '', voided: false });
 const state = {
   config: savedCloudConfig(), store: null, user: null, data: null, view: 'summary', mode: null, live: false, syncError: false,
   filters: newFilters(), page: 1, budgetMonth: today().slice(0, 7), scenarios: {},
@@ -296,7 +296,7 @@ const actions = {
   'ask-void': button => { const row = find('moves', button.dataset.id); if (row) modal(row.voided ? 'Restaurar movimiento' : 'Anular movimiento', confirmVoid(row), { row }); },
   'move-history': button => void showHistory(button),
   'period-drill': button => goToMovements({ period: button.dataset.period }),
-  'category-drill': button => goToMovements({ category: button.dataset.category }),
+  'category-drill': button => goToMovements({ category: button.dataset.category, flow: 'out' }),
   'review-drill': () => goToMovements({ review: 'review' }),
   'project-drill': button => goToMovements({ project: button.dataset.id, period: 'all' }),
   'clear-filters': () => goToMovements({ period: 'all' }),

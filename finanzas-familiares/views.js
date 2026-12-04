@@ -7,6 +7,7 @@ import {
 export const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 const h = escape;
 const palette = ['#634dcb', '#23977d', '#d17b61', '#487cc0', '#cc9d40', '#aaa5c0'];
+const categoryShare = (amount, total) => amount * 100 / total < 0.5 ? '<1 %' : `${Math.round(amount * 100 / total)} %`;
 
 export const navigation = {
   summary: ['Resumen', '▦'], movements: ['Movimientos', '≡'], budgets: ['Presupuesto', '▤'],
@@ -105,7 +106,7 @@ function breakdown(rows) {
   });
   return `<section class="card card-body"><header class="card-head"><div><h2>Salidas por categoría</h2><p>Gastos e inversión del período.</p></div></header>
     ${total ? `<div class="category-chart"><div class="donut" style="--donut:conic-gradient(${stops.join(',')})" aria-hidden="true"><div class="donut-inner"><span>Total</span><strong>${h(compactMoney(total))}</strong></div></div>
-    <ul class="legend-list">${visible.map((row, index) => `<li><button class="legend-button" data-action="category-drill" data-category="${h(row.key)}" aria-label="${h(`${row.label}, ${currency(row.amount)}`)}"><i class="swatch" style="--swatch:${palette[index]}" aria-hidden="true"></i><span>${h(row.label)}</span><strong>${Math.round(row.amount * 100 / total)} %</strong></button></li>`).join('')}</ul></div>` : empty('Todavía no hay salidas')}</section>`;
+    <ul class="legend-list">${visible.map((row, index) => `<li><button class="legend-button" data-action="category-drill" data-category="${h(row.key)}" aria-label="${h(`${row.label}, ${currency(row.amount)}`)}"><i class="swatch" style="--swatch:${palette[index]}" aria-hidden="true"></i><span>${h(row.label)}</span><strong>${h(categoryShare(row.amount, total))}</strong></button></li>`).join('')}</ul></div>` : empty('Todavía no hay salidas')}</section>`;
 }
 
 export function progress(value, label, over = false) {
@@ -161,6 +162,7 @@ export function movementPage({ data, filters }) {
   <div class="stack"><section class="card card-body"><div class="filters">
     <label class="field filter-search">Buscar<input type="search" data-search placeholder="Concepto, comercio o descripción" value="${h(filters.query)}"></label>
     ${periodSelect(data.moves, filters.period, true)}
+    ${filterSelect('Flujo', 'flow', [['', 'Todos'], ['out', 'Salidas'], ['in', 'Ingresos'], ['saving', 'Ahorro']], filters.flow)}
     ${filterSelect('Tipo', 'kind', [['', 'Todos'], ...Object.entries(kinds)], filters.kind)}
     <label class="field">Categoría<select data-filter="category">${categoryOptions(undefined, filters.category, true)}</select></label>
     ${filters.category ? filterSelect('Subcategoría', 'subcategory', [['', 'Todas'], ...(categories[filters.category]?.[1] || [])], filters.subcategory) : ''}

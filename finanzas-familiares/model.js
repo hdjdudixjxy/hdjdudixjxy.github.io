@@ -96,6 +96,9 @@ export function filterRows(rows, filters) {
     if (row.voided && !filters.voided) return false;
     if (filters.period === 'undated' && row.happened_on) return false;
     if (filters.period !== 'all' && filters.period !== 'undated' && !row.happened_on?.startsWith(filters.period)) return false;
+    if (filters.flow === 'out' && !outgoing.has(row.kind)) return false;
+    if (filters.flow === 'in' && !incoming.has(row.kind)) return false;
+    if (filters.flow === 'saving' && !saving.has(row.kind)) return false;
     if (filters.kind && row.kind !== filters.kind) return false;
     if (filters.category && row.category !== filters.category) return false;
     if (filters.subcategory && row.subcategory !== filters.subcategory) return false;
@@ -154,7 +157,8 @@ function monthIndex(date) {
 
 export function goalProgress(goal, rows, asOf = today()) {
   const target = Number(goal.target_cents);
-  const saved = activeRows(rows).filter(row => row.goal_id === goal.id && row.happened_on && row.happened_on >= goal.starts_on && row.happened_on <= asOf)
+  const cutoff = asOf < goal.target_on ? asOf : goal.target_on;
+  const saved = activeRows(rows).filter(row => row.goal_id === goal.id && row.happened_on && row.happened_on >= goal.starts_on && row.happened_on <= cutoff)
     .reduce((total, row) => total + (row.kind === 'saving_in' ? amountOf(row) : row.kind === 'saving_out' ? -amountOf(row) : 0), 0);
   const remaining = Math.max(0, target - saved);
   const firstMonth = monthIndex(goal.starts_on);

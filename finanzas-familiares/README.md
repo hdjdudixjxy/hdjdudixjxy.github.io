@@ -16,7 +16,7 @@ La sesión dura mientras está abierta la página. Al recargar, vuelve a iniciar
 
 - **Ingresos** incluye el ingreso de inversión. **Salidas** suma los gastos, las compras de inversión y los costos de inversión. **Flujo neto** es la diferencia.
 - Una transferencia entre cuentas, incluido el pago de una tarjeta cuando la compra ya fue registrada, queda fuera de ingresos y salidas. El canal de pago y la tarjeta, cuenta o billetera tienen filtros distintos.
-- Los aportes menos los retiros se muestran en **Ahorro neto**. El avance de una meta suma los aportes y retiros vinculados con fecha desde su inicio hasta hoy. La simulación multiplica el aporte mensual ingresado por los meses disponibles y lo suma al ahorro acumulado.
+- Los aportes menos los retiros se muestran en **Ahorro neto**. El avance de una meta suma los aportes y retiros vinculados desde el inicio hasta hoy o hasta la fecha límite si ya pasó. La simulación multiplica el aporte mensual ingresado por los meses disponibles y lo suma al ahorro acumulado.
 - El resultado de una inversión resta del ingreso tanto los costos como el capital invertido. La compra inicial, los ingresos y los costos se registran una vez y se reflejan en el panel general.
 - El histórico conserva la fila, fecha y categoría originales. **Sin fecha** muestra fechas pendientes. **Gastos agrupados** ayuda a buscar solapamientos con gastos individuales. Marca los medios de pago desconocidos como **Por confirmar** hasta verificar los comprobantes.
 
