@@ -7,6 +7,19 @@ create table if not exists public.sc_households (
   created_at timestamptz not null default now()
 );
 
+alter table public.sc_households add column if not exists partner_name text
+  check (char_length(btrim(partner_name)) between 1 and 60);
+
+create table if not exists public.sc_setup (
+  singleton boolean primary key default true check (singleton),
+  owner_email text not null check (owner_email = lower(btrim(owner_email)) and char_length(owner_email) between 3 and 254),
+  owner_name text not null check (char_length(btrim(owner_name)) between 1 and 60),
+  partner_name text not null check (char_length(btrim(partner_name)) between 1 and 60),
+  household_name text not null check (char_length(btrim(household_name)) between 1 and 100),
+  initial_history jsonb,
+  household_id uuid unique references public.sc_households(id)
+);
+
 create table if not exists public.sc_members (
   user_id uuid primary key references auth.users(id),
   household_id uuid not null references public.sc_households(id),
@@ -119,18 +132,6 @@ create or replace function public.sc_my_household() returns uuid
 language sql stable security definer set search_path = ''
 as $$ select household_id from public.sc_members where user_id = (select auth.uid()) $$;
 
-create or replace function public.sc_create_household(space_name text, profile_name text) returns uuid
-language plpgsql security definer set search_path = ''
-as $$
-declare actor uuid := auth.uid(); space_id uuid;
-begin
-  if actor is null then raise exception 'Inicia sesión.'; end if;
-  if public.sc_my_household() is not null then raise exception 'Ya formas parte de un hogar.'; end if;
-  insert into public.sc_households(name, owner_id) values (btrim(space_name), actor) returning id into space_id;
-  insert into public.sc_members(user_id, household_id, display_name) values (actor, space_id, btrim(profile_name));
-  return space_id;
-end $$;
-
 create or replace function public.sc_create_invite(recipient_email text) returns text
 language plpgsql security definer set search_path = ''
 as $$
@@ -146,6 +147,9 @@ begin
   if address is null or char_length(address) > 254 or address !~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$' then
     raise exception 'Escribe un correo válido.';
   end if;
+  if address = (select lower(email) from auth.users where id = actor) then
+    raise exception 'Usa el correo de la segunda cuenta.';
+  end if;
   insert into public.sc_invites(household_id, token_digest, invited_email, expires_at)
   values (space_id, encode(sha256(convert_to(token, 'UTF8')), 'hex'), address, now() + interval '48 hours')
   on conflict (household_id) do update
@@ -153,11 +157,11 @@ begin
   return token;
 end $$;
 
-create or replace function public.sc_join_household(invite_code text, profile_name text) returns uuid
+create or replace function public.sc_join_household(invite_code text) returns uuid
 language plpgsql security definer set search_path = ''
 as $$
 declare
-  actor uuid := auth.uid(); space_id uuid; address text; key_hash text;
+  actor uuid := auth.uid(); space_id uuid; address text; key_hash text; partner text;
 begin
   if actor is null then raise exception 'Inicia sesión.'; end if;
   if public.sc_my_household() is not null then raise exception 'Ya formas parte de un hogar.'; end if;
@@ -168,19 +172,14 @@ begin
   key_hash := encode(sha256(convert_to(lower(btrim(invite_code)), 'UTF8')), 'hex');
   select household_id into space_id from public.sc_invites where token_digest = key_hash and invited_email = address and expires_at > now();
   if space_id is null then raise exception 'El código no está disponible para esta cuenta.'; end if;
-  perform 1 from public.sc_households where id = space_id for update;
+  select partner_name into partner from public.sc_households where id = space_id for update;
+  if partner is null then raise exception 'El segundo perfil aún no está preparado.'; end if;
   delete from public.sc_invites where household_id = space_id and token_digest = key_hash and invited_email = address and expires_at > now();
   if not found then raise exception 'El código no está disponible para esta cuenta.'; end if;
   if (select count(*) from public.sc_members where household_id = space_id) >= 2 then raise exception 'El hogar ya tiene dos perfiles.'; end if;
-  insert into public.sc_members(user_id, household_id, display_name) values (actor, space_id, btrim(profile_name));
+  insert into public.sc_members(user_id, household_id, display_name) values (actor, space_id, partner);
   return space_id;
 end $$;
-
-create or replace function public.sc_update_profile(profile_name text) returns void
-language sql security invoker set search_path = ''
-as $$
-  update public.sc_members set display_name = btrim(profile_name) where user_id = (select auth.uid())
-$$;
 
 create or replace function public.sc_move_version() returns trigger
 language plpgsql set search_path = ''
@@ -266,7 +265,35 @@ begin
   return jsonb_build_object('inserted', new_moves, 'skipped', movement_count - new_moves);
 end $$;
 
+create or replace function public.sc_activate_household() returns uuid
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  actor uuid := auth.uid();
+  address text;
+  setup public.sc_setup%rowtype;
+  space_id uuid := public.sc_my_household();
+begin
+  if actor is null or space_id is not null then return space_id; end if;
+  select lower(email) into address from auth.users where id = actor and email_confirmed_at is not null;
+  if address is null then return null; end if;
+
+  select * into setup from public.sc_setup where singleton and owner_email = address for update;
+  if not found then return null; end if;
+  if setup.household_id is not null then return public.sc_my_household(); end if;
+
+  insert into public.sc_households(name, owner_id, partner_name)
+  values (setup.household_name, actor, setup.partner_name) returning id into space_id;
+  insert into public.sc_members(user_id, household_id, display_name) values (actor, space_id, setup.owner_name);
+  if setup.initial_history is not null then
+    perform public.sc_import_history(setup.initial_history);
+  end if;
+  update public.sc_setup set household_id = space_id, initial_history = null where singleton;
+  return space_id;
+end $$;
+
 alter table public.sc_households enable row level security;
+alter table public.sc_setup enable row level security;
 alter table public.sc_members enable row level security;
 alter table public.sc_invites enable row level security;
 alter table public.sc_goals enable row level security;
@@ -275,11 +302,10 @@ alter table public.sc_budgets enable row level security;
 alter table public.sc_moves enable row level security;
 alter table public.sc_revisions enable row level security;
 
-revoke all on public.sc_households, public.sc_members, public.sc_invites, public.sc_goals,
+revoke all on public.sc_households, public.sc_setup, public.sc_members, public.sc_invites, public.sc_goals,
   public.sc_projects, public.sc_budgets, public.sc_moves, public.sc_revisions from public, anon, authenticated;
 grant select on public.sc_households, public.sc_members, public.sc_goals, public.sc_projects, public.sc_budgets,
   public.sc_moves, public.sc_revisions to authenticated;
-grant update (display_name) on public.sc_members to authenticated;
 grant insert (household_id, source_key, name, target_cents, starts_on, target_on, note) on public.sc_goals to authenticated;
 grant update (name, target_cents, starts_on, target_on, note) on public.sc_goals to authenticated;
 grant insert (household_id, source_key, name, note) on public.sc_projects to authenticated;
@@ -296,7 +322,6 @@ create policy sc_read_house on public.sc_households for select to authenticated 
 drop policy if exists sc_read_members on public.sc_members;
 create policy sc_read_members on public.sc_members for select to authenticated using (household_id = (select public.sc_my_household()));
 drop policy if exists sc_edit_own_profile on public.sc_members;
-create policy sc_edit_own_profile on public.sc_members for update to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 drop policy if exists sc_read_revisions on public.sc_revisions;
 create policy sc_read_revisions on public.sc_revisions for select to authenticated using (household_id = (select public.sc_my_household()));
 
@@ -316,10 +341,13 @@ begin
   end if;
 end $$;
 
-revoke execute on function public.sc_my_household(), public.sc_create_household(text, text), public.sc_create_invite(text),
-  public.sc_join_household(text, text), public.sc_update_profile(text), public.sc_import_history(jsonb),
+drop function if exists public.sc_create_household(text, text);
+drop function if exists public.sc_join_household(text, text);
+drop function if exists public.sc_update_profile(text);
+revoke execute on function public.sc_my_household(), public.sc_activate_household(), public.sc_create_invite(text),
+  public.sc_join_household(text), public.sc_import_history(jsonb),
   public.sc_move_version(), public.sc_audit_move() from public, anon, authenticated;
-grant execute on function public.sc_my_household(), public.sc_create_household(text, text), public.sc_create_invite(text),
-  public.sc_join_household(text, text), public.sc_update_profile(text), public.sc_import_history(jsonb) to authenticated;
+grant execute on function public.sc_my_household(), public.sc_activate_household(), public.sc_create_invite(text),
+  public.sc_join_household(text), public.sc_import_history(jsonb) to authenticated;
 
 commit;

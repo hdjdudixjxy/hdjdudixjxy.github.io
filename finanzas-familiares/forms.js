@@ -1,5 +1,5 @@
-import { allInstruments, categories, methods, kinds, investing, saving, expenseCategories, parseMoney, validDate, today, showDate, moveLabel } from './model.js?v=3';
-import { escape as h, categoryOptions, options, personName } from './views.js?v=3';
+import { allInstruments, categories, methods, kinds, investing, saving, expenseCategories, parseMoney, validDate, today, showDate, moveLabel } from './model.js?v=4';
+import { escape as h, categoryOptions, options, personName } from './views.js?v=4';
 
 function textField(label, name, value = '', max = 120, attrs = '') {
   return `<label class="field">${h(label)}<input name="${name}" value="${h(value)}" maxlength="${max}" ${attrs}></label>`;
@@ -46,7 +46,7 @@ export function moveForm(data, user, row, preset) {
     ${selectField('Medio de pago', 'method', Object.entries(methods).map(([key, [label]]) => [key, label]), row?.method || 'unknown')}
     ${selectField('Tarjeta, cuenta o billetera', 'instrument', [['', 'Seleccionar'], ...allInstruments], row?.instrument || '')}
     ${selectField('Destino', 'destination', [['', 'Seleccionar'], ...allInstruments, 'Cuenta de ahorro familiar', 'Otra cuenta propia'], row?.destination || '')}
-    ${selectField('Persona', 'person', [['', 'Hogar'], ...data.members.map(member => [member.user_id, member.display_name])], person)}
+    ${selectField('Persona', 'person', [['', 'Sin asignar'], ...data.members.map(member => [member.user_id, member.display_name])], person)}
     ${textarea('Descripción (opcional)', 'note', row?.note)}
     <label class="check"><input type="checkbox" name="aggregate" ${row?.is_aggregate ? 'checked' : ''}> Gasto agrupado</label>
     <label class="check"><input type="checkbox" name="pending" ${row?.review_state === 'pending' ? 'checked' : ''}> Revisar después</label>
@@ -168,10 +168,6 @@ export function readBudget(form) {
   const month = `${clean(data, 'month')}-01`;
   if (!validDate(month)) throw new Error('Selecciona un mes válido.');
   return { category: clean(data, 'category'), month, limit_cents: positiveAmount(data) };
-}
-
-export function connectForm(config) {
-  return `<form id="connect-form"><div class="fields"><div class="wide">${textField('URL del proyecto', 'url', config?.url, 180, 'type="url" placeholder="https://proyecto.supabase.co" required')}</div><div class="wide">${textField('Clave publicable de Supabase', 'key', config?.key, 600, 'spellcheck="false" placeholder="sb_publishable_…" required')}</div></div><p class="hint dialog-state">Encuentra la URL y la clave publicable en la opción Connect de tu proyecto.</p>${formFooter('Conectar')}</form>`;
 }
 
 export function confirmVoid(row) {

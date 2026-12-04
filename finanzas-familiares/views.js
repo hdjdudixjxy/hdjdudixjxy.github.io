@@ -2,7 +2,7 @@ import {
   categories, methods, kinds, outgoing, incoming, saving, expenseCategories, allInstruments,
   currency, compactMoney, today, showDate, catLabel, moveLabel, methodLabel, amountOf, activeRows,
   totals, periodsFor, flowSeries, categoryTotals, goalProgress, investmentTotals, needsReview,
-} from './model.js?v=3';
+} from './model.js?v=4';
 
 export const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 const h = escape;
@@ -23,16 +23,15 @@ function navButton(page, active, mobileLabel) {
   return `<button class="nav-button" data-view="${page}"${active === page ? ' aria-current="page"' : ''}><span class="nav-icon" aria-hidden="true">${glyph}</span>${h(mobileLabel || label)}</button>`;
 }
 
-export function layout({ data, user, view, mode, live, syncError }) {
+export function layout({ data, user, view, live, syncError }) {
   const name = data.members.find(member => member.user_id === user.id)?.display_name ?? 'Perfil';
   const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map(word => [...word][0]).join('').toUpperCase();
-  const demo = mode === 'demo';
-  const status = demo ? 'Vista de ejemplo' : syncError ? 'Revisar conexión' : live ? 'En sincronía' : 'Conectado';
+  const status = syncError ? 'Revisar conexión' : live ? 'En sincronía' : 'Conectado';
   return `<a class="skip" href="#main">Ir al contenido</a><div class="layout">
     <aside class="rail">${brand()}<nav class="nav" aria-label="Navegación principal">${Object.keys(navigation).map(key => navButton(key, view)).join('')}</nav>
-    <div class="rail-footer"><strong>${h(name)}</strong><small>${h(data.household.name)}</small><br><button class="link-button" data-action="exit">${demo ? 'Salir de la prueba' : 'Cerrar sesión'}</button></div></aside>
+    <div class="rail-footer"><strong>${h(name)}</strong><small>${h(data.household.name)}</small><br><button class="link-button" data-action="exit">Cerrar sesión</button></div></aside>
     <div><header class="topbar"><div class="topbar-left">${brand()}<strong>${h(data.household.name)}</strong><span class="status"><i class="status-dot${live ? ' live' : ''}"></i>${h(status)}</span></div>
-    <div class="topbar-right">${demo ? '<button class="btn compact" data-action="connection-entry">Conectar</button>' : ''}<button class="btn primary" data-action="new-move"><span aria-hidden="true">＋</span> Nuevo <span class="sr-only">movimiento</span></button><span class="avatar" title="${h(name)}">${h(initials)}</span></div></header>
+    <div class="topbar-right"><button class="btn primary" data-action="new-move"><span aria-hidden="true">＋</span> Nuevo <span class="sr-only">movimiento</span></button><span class="avatar" title="${h(name)}">${h(initials)}</span></div></header>
     <main id="main" class="page" tabindex="-1"></main></div>
     <nav class="mobile-nav" aria-label="Navegación móvil">${navButton('summary', view)}${navButton('movements', view)}${navButton('goals', view, 'Metas')}${navButton('investments', view, 'Inversión')}
     <button class="nav-button" data-action="mobile-menu"${['budgets','settings'].includes(view) ? ' aria-current="page"' : ''}><span class="nav-icon" aria-hidden="true">⋯</span>Más</button></nav>
@@ -42,14 +41,12 @@ export function layout({ data, user, view, mode, live, syncError }) {
 export function entry(configured, user = null) {
   const story = `<div class="entry-story"><h1>Las cuentas de casa, claras.</h1><p>Movimientos, presupuesto y metas en un solo espacio para tu hogar.</p></div>`;
   if (user) return `<div class="entry-page">${brand()}<div class="entry-center"><div class="entry-grid">${story}
-    <section class="card entry-card"><h2>Tu espacio familiar</h2><p class="muted">${h(user.email)}</p>
-    <form id="new-house-form" class="stack"><div class="fields"><label class="field">Nombre del hogar<input name="household" maxlength="100" placeholder="Nuestro hogar" required></label><label class="field">Tu nombre<input name="profile" maxlength="60" autocomplete="nickname" required></label></div><button class="btn primary">Crear hogar</button><p class="notice error" data-form-message></p></form>
-    <form id="join-house-form" class="stack"><h3>Unirme con un código</h3><div class="fields"><label class="field">Código de invitación<input name="code" maxlength="32" spellcheck="false" required></label><label class="field">Tu nombre<input name="profile" maxlength="60" autocomplete="nickname" required></label></div><button class="btn">Unirme al hogar</button><p class="notice error" data-form-message></p></form>
+    <section class="card entry-card"><h2>Unirme al hogar</h2><p class="muted">${h(user.email)}</p>
+    <form id="join-house-form" class="stack"><label class="field">Código de invitación<input name="code" maxlength="32" spellcheck="false" required></label><button class="btn primary">Unirme al hogar</button><p class="notice error" data-form-message></p></form>
     <button class="link-button" data-action="exit">Cerrar sesión</button></section></div></div></div>`;
   return `<div class="entry-page">${brand()}<div class="entry-center"><div class="entry-grid">${story}
-    <section class="card entry-card"><h2>${configured ? 'Iniciar sesión' : 'Conecta tu espacio familiar'}</h2><p class="muted">${configured ? 'Usa tu cuenta personal para acceder al hogar.' : 'Completa la conexión a tu proyecto de Supabase para guardar movimientos entre dispositivos.'}</p>
-    ${configured ? `<form id="sign-in-form" class="stack"><label class="field">Correo electrónico<input name="email" type="email" autocomplete="username" required></label><label class="field">Contraseña<input name="password" type="password" autocomplete="current-password" required></label><button class="btn primary">Entrar</button><p class="notice error" data-form-message></p></form>` : '<button class="btn primary" data-action="connect">Configurar Supabase</button>'}
-    <div class="actions" style="margin-top:.7rem"><button class="link-button" data-action="demo">Explorar ejemplo</button>${configured ? '<button class="link-button" data-action="connect">Ajustar conexión</button>' : ''}</div></section></div></div></div>`;
+    <section class="card entry-card"><h2>${configured ? 'Iniciar sesión' : 'Conexión en preparación'}</h2><p class="muted">${configured ? 'Usa tu cuenta personal para abrir el historial del hogar.' : 'El historial familiar estará disponible aquí cuando se active Supabase.'}</p>
+    ${configured ? '<form id="sign-in-form" class="stack"><label class="field">Correo electrónico<input name="email" type="email" autocomplete="username" required></label><label class="field">Contraseña<input name="password" type="password" autocomplete="current-password" required></label><button class="btn primary">Entrar</button><p class="notice error" data-form-message></p></form>' : ''}</section></div></div></div>`;
 }
 
 export function options(items, selected = '') {
@@ -123,7 +120,7 @@ function styledAmount(row) {
   return `<span class="amount ${color}">${sign}${h(currency(amountOf(row)))}</span>`;
 }
 
-export function summaryPage({ data, filters, mode, syncError }) {
+export function summaryPage({ data, filters, syncError }) {
   const rows = activeRows(data.moves).filter(row => {
     if (filters.period === 'all') return true;
     if (filters.period === 'undated') return !row.happened_on;
@@ -134,7 +131,7 @@ export function summaryPage({ data, filters, mode, syncError }) {
   const advance = goal ? goalProgress(goal, data.moves) : null;
   const unreviewed = rows.filter(needsReview).length;
   return `${heading('Resumen familiar', 'Ingresos, salidas y ahorro de tu hogar.', periodSelect(data.moves, filters.period, true))}
-  <div class="stack">${mode === 'demo' ? '<div class="notice"><strong>Vista de ejemplo.</strong> Explora con datos ficticios y conecta Supabase para abrir tu hogar.</div>' : ''}
+  <div class="stack">
   ${syncError ? '<div class="notice warning">La última sincronización falló. Revisa la conexión y actualiza la vista.</div>' : ''}
   <div class="metric-grid">
     ${metric('Ingresos', sum.income, 'Incluye ingresos de inversión', '+', 'teal')}
@@ -150,7 +147,7 @@ export function summaryPage({ data, filters, mode, syncError }) {
 }
 
 export function personName(data, id) {
-  return data.members.find(member => member.user_id === id)?.display_name || (id ? 'Perfil anterior' : 'Hogar');
+  return data.members.find(member => member.user_id === id)?.display_name || (id ? 'Perfil anterior' : 'Sin asignar');
 }
 
 function filterSelect(label, key, entries, value) {
@@ -168,7 +165,7 @@ export function movementPage({ data, filters }) {
     ${filters.category ? filterSelect('Subcategoría', 'subcategory', [['', 'Todas'], ...(categories[filters.category]?.[1] || [])], filters.subcategory) : ''}
     ${filterSelect('Medio de pago', 'method', [['', 'Todos'], ...Object.entries(methods).map(([key, [label]]) => [key, label])], filters.method)}
     ${filterSelect('Tarjeta, cuenta o billetera', 'instrument', [['', 'Todas'], ...(methods[filters.method]?.[1] || allInstruments)], filters.instrument)}
-    ${filterSelect('Persona', 'person', [['', 'Todas'], ['family', 'Hogar'], ...data.members.map(member => [member.user_id, member.display_name])], filters.person)}
+    ${filterSelect('Persona', 'person', [['', 'Todas'], ['family', 'Sin asignar'], ...data.members.map(member => [member.user_id, member.display_name])], filters.person)}
     ${filterSelect('Revisión', 'review', [['', 'Todos'], ['review', 'Por revisar'], ['aggregate', 'Gastos agrupados'], ['imported', 'Importados']], filters.review)}
     ${data.projects.length ? filterSelect('Inversión', 'project', [['', 'Todas'], ...data.projects.map(project => [project.id, project.name])], filters.project) : ''}
   </div><div class="actions" style="margin-top:.75rem"><label class="check"><input type="checkbox" data-filter="voided" ${filters.voided ? 'checked' : ''}> Incluir anulados</label><button class="link-button" data-action="clear-filters">Limpiar filtros</button></div></section>
@@ -225,14 +222,15 @@ export function budgetPage({ data, budgetMonth }) {
   }).join('') : `<div class="card card-body">${empty('Sin límites para este mes', 'Elige una categoría para fijar un presupuesto mensual.')}</div>`}</div>`;
 }
 
-export function settingsPage({ data, mode, user, syncError }) {
-  const demo = mode === 'demo';
+export function settingsPage({ data, user, syncError }) {
   const owner = data.household.owner_id === user.id;
+  const pendingPartner = data.members.length === 1 && data.household.partner_name;
   return `${heading('Ajustes', 'Administra los perfiles y tus copias de respaldo.')}
   <div class="half"><section class="card card-body stack"><div><h2>${h(data.household.name)}</h2><p class="hint">${data.members.length} de 2 perfiles</p></div>
-  <ul class="clean-list">${data.members.map(member => `<li class="record-line"><strong>${h(member.display_name)}</strong><span class="pill">${data.household.owner_id === member.user_id ? 'Propietario' : 'Miembro'}</span></li>`).join('')}</ul>
-  <div class="actions">${!demo ? '<button class="btn" data-action="edit-profile">Editar mi nombre</button>' : ''}${!demo && owner && data.members.length === 1 ? '<button class="btn primary" data-action="invite">Crear invitación</button>' : ''}<button class="link-button" data-action="exit">${demo ? 'Salir de la prueba' : 'Cerrar sesión'}</button></div></section>
+  <ul class="clean-list">${data.members.map(member => `<li class="record-line"><strong>${h(member.display_name)}</strong><span class="pill">${data.household.owner_id === member.user_id ? 'Propietario' : 'Miembro'}</span></li>`).join('')}
+  ${pendingPartner ? `<li class="record-line"><strong>${h(pendingPartner)}</strong><span class="pill warn">Acceso pendiente</span></li>` : ''}</ul>
+  <div class="actions">${owner && pendingPartner ? '<button class="btn primary" data-action="invite">Crear invitación</button>' : ''}<button class="link-button" data-action="exit">Cerrar sesión</button></div></section>
   <section class="card card-body stack"><div><h2>Historial y respaldo</h2><p class="hint">Descarga tus movimientos o un respaldo de los registros, metas, inversiones y presupuestos.</p></div>
-  <div class="actions"><button class="btn" data-action="export-all">Exportar CSV</button><button class="btn" data-action="backup">Descargar respaldo</button>${demo ? '<button class="btn primary" data-action="connection-entry">Conectar Supabase</button>' : '<button class="btn primary" data-action="import">Importar historial</button>'}</div></section>
-  ${!demo ? `<section class="card card-body"><div class="card-head"><div><h2>Conexión</h2><p>${syncError ? 'Revisa el estado de tu proyecto y vuelve a intentar.' : 'Los cambios del hogar se sincronizan con Supabase.'}</p></div><button class="btn" data-action="reload">Actualizar</button></div></section>` : ''}</div>`;
+  <div class="actions"><button class="btn" data-action="export-all">Exportar CSV</button><button class="btn" data-action="backup">Descargar respaldo</button><button class="btn primary" data-action="import">Importar historial</button></div></section>
+  <section class="card card-body"><div class="card-head"><div><h2>Conexión</h2><p>${syncError ? 'Revisa el estado de tu proyecto y vuelve a intentar.' : 'Los cambios del hogar se sincronizan con Supabase.'}</p></div><button class="btn" data-action="reload">Actualizar</button></div></section></div>`;
 }

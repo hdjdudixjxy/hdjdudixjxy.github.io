@@ -1,17 +1,17 @@
-import { currency, today, goalProgress, parseMoney, filterRows } from './model.js?v=3';
-import { cloudStore, demoStore, savedCloudConfig, saveCloudConfig } from './store.js?v=3';
+import { currency, today, goalProgress, parseMoney, filterRows } from './model.js?v=4';
+import { cloudStore, projectConfig } from './store.js?v=4';
 import { escape as h, layout, entry, navigation, summaryPage, movementPage, movementResults, goalPage,
-  investmentPage, budgetPage, settingsPage, personName } from './views.js?v=3';
+  investmentPage, budgetPage, settingsPage, personName } from './views.js?v=4';
 import { moveForm, adaptMove, readMove, goalForm, readGoal, projectForm, readProject, budgetForm, readBudget,
-  confirmVoid, connectForm, formFooter } from './forms.js?v=3';
-import { readImport, importStats, exportCsv, exportBackup } from './files.js?v=3';
+  confirmVoid, formFooter } from './forms.js?v=4';
+import { readImport, importStats, exportCsv, exportBackup } from './files.js?v=4';
 
 const root = document.querySelector('#app');
 const dialog = document.querySelector('#dialog');
 const toast = document.querySelector('#notifications');
 const newFilters = (period = 'all') => ({ period, query: '', kind: '', flow: '', category: '', subcategory: '', method: '', instrument: '', person: '', project: '', review: '', voided: false });
 const state = {
-  config: savedCloudConfig(), store: null, user: null, data: null, view: 'summary', mode: null, live: false, syncError: false,
+  config: projectConfig(), store: null, user: null, data: null, view: 'summary', mode: null, live: false, syncError: false,
   filters: newFilters(), page: 1, budgetMonth: today().slice(0, 7), scenarios: {},
 };
 const views = { summary: summaryPage, movements: movementPage, goals: goalPage, investments: investmentPage, budgets: budgetPage, settings: settingsPage };
@@ -167,12 +167,6 @@ async function exit() {
   }
 }
 
-async function openDemo() {
-  const store = demoStore();
-  Object.assign(state, { store, mode: 'demo', user: { id: 'alex' }, view: 'summary', filters: newFilters(), scenarios: {}, page: 1 });
-  await refreshData({ rebuild: true });
-}
-
 function modal(title, body, context = {}) {
   currentModal = context;
   dialog.innerHTML = `<div class="dialog-header"><h2 id="dialog-title">${h(title)}</h2><button class="icon-button" aria-label="Cerrar" data-action="close-dialog">×</button></div><div class="dialog-inner">${body}</div>`;
@@ -219,6 +213,7 @@ async function signIn(form) {
     if (!form.isConnected) { await store.signOut(); return; }
     Object.assign(state, { mode: 'cloud', store, user });
     stopAuth = store.onSignedOut(clearSession);
+    await store.activate();
     await refreshData({ rebuild: true, onboarding: true });
   } catch (error) {
     if (user) {
@@ -286,10 +281,7 @@ async function previewImport(input) {
 }
 
 const actions = {
-  demo: () => void openDemo(),
   exit: () => void exit(),
-  connect: () => modal('Conectar Supabase', connectForm(state.config)),
-  'connection-entry': () => state.config ? void exit() : actions.connect(),
   'close-dialog': () => dialog.close(),
   'new-move': button => openMove(null, button.dataset),
   'edit-move': button => { const row = find('moves', button.dataset.id); if (row) openMove(row); },
@@ -312,7 +304,6 @@ const actions = {
   backup: () => exportBackup(state.data),
   import: openImport,
   reload: async () => notify(await refreshData({ rebuild: true }) ? 'Historial actualizado.' : 'No se pudo actualizar. Revisa la conexión.'),
-  'edit-profile': () => modal('Editar mi nombre', `<form id="profile-form"><label class="field">Nombre del perfil<input name="profile" maxlength="60" value="${h(personName(state.data, state.user.id))}" required></label>${formFooter()}</form>`),
   invite: () => modal('Invitar a tu hogar', `<form id="invite-form"><label class="field">Correo de la otra cuenta<input name="email" type="email" maxlength="254" required></label><p class="hint dialog-state">Genera un código de un solo uso para la cuenta de tu pareja. Estará disponible 48 horas.</p>${formFooter('Generar código')}</form>`),
   'copy-invite': async () => {
     const input = dialog.querySelector('[data-invite-code]');
@@ -324,22 +315,10 @@ const actions = {
 };
 
 const submissions = {
-  'connect-form': async form => {
-    const fields = new FormData(form);
-    state.config = saveCloudConfig(String(fields.get('url')), String(fields.get('key')));
-    await exit();
-    notify('Conexión configurada. Inicia sesión con tu cuenta del hogar.');
-  },
   'sign-in-form': signIn,
-  'new-house-form': async form => {
-    const fields = new FormData(form);
-    await state.store.household(fields.get('household'), fields.get('profile'));
-    await refreshData({ rebuild: true, onboarding: true });
-    notify('Hogar creado. Puedes invitar al segundo perfil desde Ajustes.');
-  },
   'join-house-form': async form => {
     const fields = new FormData(form);
-    await state.store.join(fields.get('code'), fields.get('profile'));
+    await state.store.join(fields.get('code'));
     await refreshData({ rebuild: true, onboarding: true });
     notify('Ya formas parte del hogar.');
   },
@@ -355,12 +334,6 @@ const submissions = {
     const row = currentModal.row || state.data.budgets.find(item => item.month === fields.month && item.category === fields.category);
     state.budgetMonth = fields.month.slice(0, 7);
     return saveRecord(form, 'budgets', row ? { limit_cents: fields.limit_cents } : fields, row, 'Límite guardado.');
-  },
-  'profile-form': async form => {
-    await state.store.profile(new FormData(form).get('profile'));
-    if (form.isConnected && dialog.open) dialog.close();
-    await refreshData({ rebuild: true });
-    notify('Perfil actualizado.');
   },
   'invite-form': async form => {
     const token = await state.store.invite(new FormData(form).get('email'));
@@ -426,5 +399,4 @@ window.addEventListener('online', scheduleRefresh);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) scheduleRefresh(); });
 setInterval(() => { if (state.mode === 'cloud' && state.data && !document.hidden) void refreshData(); }, 60_000);
 
-if (state.config) renderRoot();
-else void openDemo();
+renderRoot();

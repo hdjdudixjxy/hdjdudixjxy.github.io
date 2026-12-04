@@ -1,16 +1,17 @@
 # Saldo Claro
 
-Web para registrar finanzas familiares en soles. GitHub Pages sirve la interfaz y Supabase gestiona las cuentas, el hogar compartido y los registros. La vista de ejemplo funciona con datos ficticios en memoria.
+Web para registrar finanzas familiares en soles. GitHub Pages sirve la interfaz y Supabase gestiona las cuentas, el hogar compartido y los registros.
 
 ## Activar un hogar en Supabase
 
 1. Abre un proyecto de Supabase que vaya a usar el hogar. En **SQL Editor**, abre una consulta nueva, pega el contenido de `supabase/schema.sql` y ejecútalo. Crea las tablas con el prefijo `sc_`, las reglas de acceso, la auditoría y la publicación para Realtime. Verifica que la Data API del proyecto esté habilitada con el esquema `public`.
 2. En **Authentication**, activa el proveedor Email. Desactiva las altas públicas si el proyecto es exclusivo del hogar. En **Users**, crea una cuenta confirmada para cada persona con una contraseña distinta. Cada persona puede introducir su propia contraseña. Si prefieres enviar invitaciones por correo desde Supabase, configura primero el servicio de correo del proyecto.
-3. Copia desde **Connect** la URL del proyecto y la **Publishable key**. Para compartir la conexión entre dispositivos, colócalas en `config.js` y vuelve a publicar la carpeta. Alternativamente, introdúcelas en **Conectar** en cada navegador. La clave publicable y la URL identifican el proyecto. Los permisos se aplican en la base de datos. Mantén cualquier `service_role`, clave secreta, contraseña y token de administración fuera del repositorio.
-4. Entra en Saldo Claro con la primera cuenta y selecciona **Crear hogar**. En **Ajustes → Crear invitación**, indica el correo de la segunda cuenta y copia el código. La segunda persona entra con su propia cuenta y usa **Unirme al hogar**. El código dura 48 horas y se consume al usarlo.
-5. En el hogar, ve a **Ajustes → Importar historial**. Selecciona el archivo JSON privado que contiene el historial preparado y confirma cuando veas el número de movimientos y el total. Una segunda importación omite los registros que ya tienen la misma clave de origen. El archivo y los respaldos se guardan fuera del repositorio.
+3. Copia desde **Connect** la URL del proyecto y la **Publishable key**. Colócalas en `config.js` y vuelve a publicar la carpeta. Sube el número de versión en el `import` de `config.js` para que los navegadores vuelvan a descargarlo. Mantén cualquier `service_role`, clave secreta, contraseña y token de administración fuera del repositorio.
+4. Inserta una fila en `public.sc_setup` desde el SQL Editor con el correo de la cuenta propietaria (`owner_email`, en minúsculas), los dos nombres (`owner_name`, `partner_name`), un nombre para el hogar (`household_name`) y el historial JSON privado en `initial_history`. La tabla queda disponible solo para la administración del proyecto. El primer inicio de sesión de la cuenta propietaria confirmada crea el hogar e importa el historial en una sola operación. El segundo nombre queda reservado en el hogar.
+5. En **Ajustes → Crear invitación**, indica el correo de la segunda cuenta y copia el código. La otra persona entra con su propia cuenta y selecciona **Unirme al hogar**. El código dura 48 horas y se consume al usarlo.
+6. Para añadir un historial o restaurar una copia en otro hogar, usa **Ajustes → Importar historial**. La vista previa muestra el número de movimientos y el total. Una segunda importación omite las claves de origen que ya están presentes. Guarda los archivos de historial y respaldo fuera del repositorio.
 
-La sesión dura mientras está abierta la página. Al recargar, vuelve a iniciar sesión. El navegador solo recuerda la configuración publicable si la introdujiste en esa máquina. El ejemplo guarda los cambios de prueba únicamente hasta que se cierra o recarga la página.
+La sesión dura mientras está abierta la página. Al recargar, vuelve a iniciar sesión.
 
 ## Cómo se calculan los totales
 

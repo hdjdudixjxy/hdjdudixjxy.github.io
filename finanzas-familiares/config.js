@@ -1,3 +1,3 @@
 // Only the public project URL and publishable key belong in this file.
-// A blank configuration keeps the example dashboard available before setup.
+// The site shows its connection status until the private project is configured.
 export const cloudConfig = Object.freeze({ url: '', key: '' });

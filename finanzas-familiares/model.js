@@ -13,7 +13,7 @@ export const categories = {
   salud: ['Salud y bienestar', ['Consultas', 'Medicamentos', 'Análisis', 'Actividad física y bienestar', 'Cuidado personal']],
   educacion: ['Educación', ['Universidad y matrícula', 'Cursos y formación', 'Libros y materiales', 'Herramientas e instrumentos']],
   tramites: ['Trámites y documentación', ['Licencia de conducir', 'Documentos y certificados', 'Otros trámites']],
-  seguridad: ['Seguridad', ['Protección personal', 'Seguridad del hogar']],
+  seguridad: ['Seguridad', ['Protección personal', 'Calzado de protección', 'Seguridad del hogar']],
   finanzas: ['Comisiones y deudas', ['Comisiones e intereses', 'Seguros', 'Obligaciones financieras']],
   familia: ['Familia y apoyo', ['Apoyo familiar', 'Donaciones']],
   ingresos: ['Ingresos', ['Sueldo', 'Servicios y trabajos', 'Ventas', 'Reembolsos', 'Otros ingresos']],

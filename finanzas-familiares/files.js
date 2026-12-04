@@ -1,5 +1,5 @@
-import { activeRows, amountOf, catLabel, kinds, methods, moveLabel, totals, validDate } from './model.js?v=3';
-import { personName, sorted } from './views.js?v=3';
+import { activeRows, amountOf, catLabel, kinds, methods, moveLabel, totals, validDate } from './model.js?v=4';
+import { personName, sorted } from './views.js?v=4';
 
 const FORMAT = 'saldo-claro/1';
 const MAX_FILE_SIZE = 45 * 1024 * 1024;
@@ -42,7 +42,7 @@ export function exportBackup(data) {
     goals: goals.map(({ source_key, name, target_cents, starts_on, target_on, note }) => ({ source_key, name, target_cents, starts_on, target_on, note })),
     budgets: budgets.map(({ month, category, limit_cents }) => ({ month, category, limit_cents })),
     moves: moves.map(({ id, household_id, created_at, updated_at, recorded_by, version, goal_id, project_id, ...fields }) => ({
-      ...fields, person_id: household.id === 'example' ? null : fields.person_id, goal_key: goalKeys.get(goal_id), project_key: projectKeys.get(project_id),
+      ...fields, goal_key: goalKeys.get(goal_id), project_key: projectKeys.get(project_id),
     })),
   };
   download('respaldo-saldo-claro.json', JSON.stringify(payload, null, 2), 'application/json');
