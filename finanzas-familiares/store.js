@@ -24,6 +24,15 @@ export function projectConfig() {
   return validCloudConfig(cloudConfig) ? cloudConfig : null;
 }
 
+function sessionKey(config) {
+  return `saldo-claro:${new URL(config.url).hostname}:session`;
+}
+
+export function hasSavedSession(config) {
+  try { return Boolean(window.localStorage.getItem(sessionKey(config))); }
+  catch { return false; }
+}
+
 function fetchSdk(url) {
   return new Promise((resolve, reject) => {
     const script = document.createElement('script');
@@ -59,7 +68,10 @@ function checked(result) {
 
 export async function cloudStore(config, { handleCallback = false } = {}) {
   const createClient = await loadSdk();
-  const client = createClient(config.url, config.key, { auth: { persistSession: false, autoRefreshToken: true, detectSessionInUrl: handleCallback, flowType: 'implicit' } });
+  const storageKey = sessionKey(config);
+  const client = createClient(config.url, config.key, {
+    auth: { storageKey, persistSession: true, autoRefreshToken: true, detectSessionInUrl: handleCallback, flowType: 'implicit' },
+  });
   const tables = { goals: 'sc_goals', projects: 'sc_projects', budgets: 'sc_budgets', moves: 'sc_moves' };
 
   async function allRows(table, householdId, order = 'id') {
@@ -77,7 +89,7 @@ export async function cloudStore(config, { handleCallback = false } = {}) {
     async sendLink(email) {
       checked(await client.auth.signInWithOtp({ email, options: { emailRedirectTo: config.redirect, shouldCreateUser: true } }));
     },
-    async callbackUser() {
+    async currentUser() {
       if (!checked(await client.auth.getSession()).session) return null;
       return checked(await client.auth.getUser()).user;
     },
@@ -86,14 +98,22 @@ export async function cloudStore(config, { handleCallback = false } = {}) {
     },
     async changePassword(password) { checked(await client.auth.updateUser({ password })); },
     async signOut() {
-      try { await client.auth.signOut({ scope: 'local' }); } finally {
-        await client.removeAllChannels();
-        client.auth.stopAutoRefresh();
+      try { checked(await client.auth.signOut({ scope: 'local' })); }
+      catch {
+        // Clear this browser even if Supabase cannot revoke the session while offline.
+        window.localStorage.removeItem(storageKey);
       }
     },
     onSignedOut(callback) {
       const { data } = client.auth.onAuthStateChange(event => { if (event === 'SIGNED_OUT') callback(); });
-      return () => data.subscription.unsubscribe();
+      const onStorage = event => {
+        if (event.key === storageKey && event.newValue === null) callback();
+      };
+      window.addEventListener('storage', onStorage);
+      return () => {
+        data.subscription.unsubscribe();
+        window.removeEventListener('storage', onStorage);
+      };
     },
     async load(userId) {
       const own = checked(await client.from('sc_members').select('*').eq('user_id', userId).maybeSingle());

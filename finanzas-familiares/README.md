@@ -11,7 +11,7 @@ Web para registrar finanzas familiares en soles. GitHub Pages sirve la interfaz 
 5. La persona propietaria abre **Enviarme enlace de acceso** con su correo. Para volver con contraseña, puede configurarla en **Ajustes**. Para incorporar al segundo perfil, genera un código en **Ajustes → Crear invitación** con el correo de esa persona. El código dura 48 horas y se consume al usarlo. Con el correo predeterminado de Supabase, los enlaces solo llegan a direcciones del equipo del proyecto. Si la segunda persona no pertenece al equipo, crea su cuenta confirmada desde **Authentication → Users** y permite que ingrese a la aplicación con su contraseña y el código. Con [SMTP propio](https://supabase.com/docs/guides/auth/auth-smtp), puede entrar directamente por correo y luego usar el código.
 6. Para añadir un historial o restaurar una copia en otro hogar, usa **Ajustes → Importar historial**. La vista previa muestra el número de movimientos y el total. Una segunda importación omite las claves de origen que ya están presentes. Guarda los archivos de historial y respaldo fuera del repositorio.
 
-La sesión dura mientras está abierta la página. Al recargar, vuelve a iniciar sesión.
+La sesión se recupera al volver a abrir Saldo Claro en el mismo navegador. **Cerrar sesión** quita el acceso en ese navegador. En otro dispositivo o navegador, inicia sesión con tu enlace o contraseña.
 
 ## Cómo se calculan los totales
 

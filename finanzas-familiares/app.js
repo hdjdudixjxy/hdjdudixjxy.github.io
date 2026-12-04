@@ -1,10 +1,10 @@
 import { currency, today, goalProgress, parseMoney, filterRows } from './model.js?v=5';
-import { cloudStore, projectConfig } from './store.js?v=5';
+import { cloudStore, hasSavedSession, projectConfig } from './store.js?v=6';
 import { escape as h, layout, entry, navigation, summaryPage, movementPage, movementResults, goalPage,
-  investmentPage, budgetPage, settingsPage, personName } from './views.js?v=5';
+  investmentPage, budgetPage, settingsPage, personName } from './views.js?v=6';
 import { moveForm, adaptMove, readMove, goalForm, readGoal, projectForm, readProject, budgetForm, readBudget,
-  confirmVoid, formFooter } from './forms.js?v=5';
-import { readImport, importStats, exportCsv, exportBackup } from './files.js?v=5';
+  confirmVoid, formFooter } from './forms.js?v=6';
+import { readImport, importStats, exportCsv, exportBackup } from './files.js?v=6';
 
 const root = document.querySelector('#app');
 const dialog = document.querySelector('#dialog');
@@ -21,6 +21,17 @@ let loadSequence = 0;
 let stopWatching;
 let stopAuth;
 let refreshTimer;
+let storePromise;
+
+function getStore(options) {
+  if (!storePromise) {
+    storePromise = cloudStore(state.config, options).catch(error => {
+      storePromise = null;
+      throw error;
+    });
+  }
+  return storePromise;
+}
 
 function notify(message) {
   clearTimeout(toastTimer);
@@ -37,6 +48,8 @@ function friendly(error) {
   if (error?.code === 'invalid_credentials') return 'Revisa el correo electrónico y la contraseña.';
   if (error?.code === 'email_not_confirmed') return 'La cuenta necesita confirmar su correo electrónico.';
   if (error?.code === 'over_email_send_rate_limit') return 'Espera un momento antes de pedir otro enlace.';
+  if (['session_not_found', 'refresh_token_not_found', 'refresh_token_already_used'].includes(error?.code)) return 'La sesión venció. Vuelve a iniciar sesión.';
+  if (error?.name === 'AuthRetryableFetchError') return 'Revisa tu conexión y vuelve a intentarlo.';
   return error?.message || 'No se pudo completar la operación. Vuelve a intentarlo.';
 }
 
@@ -148,7 +161,7 @@ async function refreshData({ rebuild = false, onboarding = false } = {}) {
   }
 }
 
-function clearSession() {
+function clearSession(progress = '') {
   ++loadSequence;
   stopWatching?.();
   stopWatching = null;
@@ -157,15 +170,20 @@ function clearSession() {
   clearTimeout(refreshTimer);
   Object.assign(state, { store: null, user: null, data: null, mode: null, view: 'summary', live: false, syncError: false, filters: newFilters(), scenarios: {}, page: 1 });
   if (dialog.open) dialog.close();
-  renderRoot();
+  if (progress) root.innerHTML = entry(!!state.config, null, progress);
+  else renderRoot();
 }
 
 async function exit() {
   const store = state.store;
-  clearSession();
-  if (store?.mode === 'cloud') {
-    try { await store.signOut(); } catch { /* In-memory credentials were cleared. */ }
+  if (!store) return;
+  clearSession('Cerrando sesión…');
+  try { await store.signOut(); }
+  catch {
+    window.location.reload();
+    return;
   }
+  renderRoot();
 }
 
 function modal(title, body, context = {}) {
@@ -214,15 +232,14 @@ async function openHousehold(store, user) {
   } catch (error) {
     stopAuth?.();
     stopAuth = null;
-    Object.assign(state, { mode: null, store: null, user: null });
-    try { await store.signOut(); } catch { /* The session has been cleared locally. */ }
+    Object.assign(state, { mode: null, store: null, user: null, data: null });
     throw error;
   }
 }
 
 async function signIn(form) {
   const fields = new FormData(form);
-  const store = await cloudStore(state.config);
+  const store = await getStore();
   try {
     const user = await store.signIn(String(fields.get('email')).trim(), String(fields.get('password')));
     await openHousehold(store, user);
@@ -233,8 +250,10 @@ async function signIn(form) {
 
 async function start() {
   const params = new URLSearchParams(window.location.hash.slice(1));
-  const hasCallback = ['access_token', 'error', 'error_code'].some(key => params.has(key));
-  if (!state.config || !hasCallback) {
+  const linkError = params.has('error') || params.has('error_code');
+  const hasCallback = params.has('access_token') || linkError;
+  const savedSession = state.config && hasSavedSession(state.config);
+  if (!state.config || (!hasCallback && !savedSession)) {
     renderRoot();
     return;
   }
@@ -242,18 +261,17 @@ async function start() {
   root.innerHTML = entry(true, null, 'Abriendo tu hogar…');
   const pageUrl = window.location.pathname + window.location.search;
   try {
-    if (params.has('error') || params.has('error_code')) {
+    const store = linkError && !savedSession ? null : await getStore({ handleCallback: hasCallback && !linkError });
+    const user = await store?.currentUser();
+    if (user) await openHousehold(store, user);
+    else if (hasCallback) {
       throw new Error('El enlace ya no está disponible. Pide uno nuevo para iniciar sesión.');
-    }
-    const store = await cloudStore(state.config, { handleCallback: true });
-    const user = await store.callbackUser();
-    if (!user) throw new Error('El enlace ya no está disponible. Pide uno nuevo para iniciar sesión.');
-    await openHousehold(store, user);
+    } else renderRoot();
   } catch (error) {
     renderRoot();
     formMessage(root.querySelector('#sign-in-link-form'), friendly(error));
   } finally {
-    window.history.replaceState(window.history.state, '', pageUrl);
+    if (hasCallback) window.history.replaceState(window.history.state, '', pageUrl);
   }
 }
 
@@ -350,7 +368,7 @@ const submissions = {
   'sign-in-form': signIn,
   'sign-in-link-form': async form => {
     const email = String(new FormData(form).get('email')).trim();
-    const store = await cloudStore(state.config);
+    const store = await getStore();
     await store.sendLink(email);
     formMessage(form, 'Revisa tu correo y abre el enlace de acceso.', 'good');
   },
