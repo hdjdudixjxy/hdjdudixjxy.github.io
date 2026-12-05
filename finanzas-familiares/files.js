@@ -1,5 +1,5 @@
 import { activeRows, amountOf, catLabel, kinds, methods, moveLabel, totals, validDate } from './model.js?v=5';
-import { personName, sorted } from './views.js?v=7';
+import { personName, sorted } from './views.js?v=8';
 
 const FORMAT = 'saldo-claro/1';
 const MAX_FILE_SIZE = 45 * 1024 * 1024;
@@ -45,7 +45,7 @@ export function exportBackup(data) {
       ...fields, goal_key: goalKeys.get(goal_id), project_key: projectKeys.get(project_id),
     })),
   };
-  download('respaldo-saldo-claro.json', JSON.stringify(payload, null, 2), 'application/json');
+  download('respaldo-buen-fondo.json', JSON.stringify(payload, null, 2), 'application/json');
 }
 
 function validKey(value) { return typeof value === 'string' && value.length > 0 && value.length <= 160; }
@@ -55,7 +55,7 @@ export async function readImport(file) {
   if (file.size > MAX_FILE_SIZE) throw new Error('Selecciona un archivo de hasta 45 MB.');
   let payload;
   try { payload = JSON.parse((await file.text()).replace(/^\uFEFF/, '')); } catch { throw new Error('No se pudo leer el archivo JSON.'); }
-  if (payload?.format !== FORMAT || !['moves', 'projects', 'goals', 'budgets'].every(key => Array.isArray(payload[key]))) throw new Error('El archivo no tiene el formato de importación de Saldo Claro.');
+  if (payload?.format !== FORMAT || !['moves', 'projects', 'goals', 'budgets'].every(key => Array.isArray(payload[key]))) throw new Error('El archivo no tiene el formato de importación de Buen Fondo.');
   if (payload.moves.length > 50000) throw new Error('El archivo contiene más de 50 000 movimientos.');
   const keys = new Set();
   for (const row of payload.moves) {

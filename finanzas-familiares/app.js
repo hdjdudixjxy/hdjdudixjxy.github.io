@@ -1,10 +1,10 @@
 import { currency, today, goalProgress, parseMoney, filterRows } from './model.js?v=5';
 import { cloudStore, hasSavedSession, projectConfig } from './store.js?v=7';
 import { escape as h, layout, entry, navigation, summaryPage, movementPage, movementResults, goalPage,
-  investmentPage, budgetPage, settingsPage, personName } from './views.js?v=7';
+  investmentPage, budgetPage, settingsPage, personName } from './views.js?v=8';
 import { moveForm, adaptMove, readMove, goalForm, readGoal, projectForm, readProject, budgetForm, readBudget,
-  confirmVoid, formFooter } from './forms.js?v=7';
-import { readImport, importStats, exportCsv, exportBackup } from './files.js?v=7';
+  confirmVoid, formFooter } from './forms.js?v=8';
+import { readImport, importStats, exportCsv, exportBackup } from './files.js?v=8';
 
 const root = document.querySelector('#app');
 const dialog = document.querySelector('#dialog');
@@ -41,7 +41,7 @@ function notify(message) {
 }
 
 function friendly(error) {
-  if (['PGRST205', 'PGRST202', '42P01'].includes(error?.code)) return 'Falta instalar el esquema de Saldo Claro en el proyecto de Supabase.';
+  if (['PGRST205', 'PGRST202', '42P01'].includes(error?.code)) return 'Falta instalar el esquema de Buen Fondo en el proyecto de Supabase.';
   if (error?.code === '23505') return 'Ya existe un registro con esos datos. Actualiza la vista antes de continuar.';
   if (error?.code === '23514') return 'Hay un dato que no cumple las reglas del formulario. Revisa la fecha, la categoría y el medio.';
   if (error?.code === '42501') return 'La cuenta no tiene permiso para esta operación.';

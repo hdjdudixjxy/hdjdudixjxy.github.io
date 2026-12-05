@@ -1,4 +1,4 @@
-# Saldo Claro
+# Buen Fondo
 
 Web para registrar finanzas familiares en soles. GitHub Pages sirve la interfaz y Supabase gestiona las cuentas, el hogar compartido y los registros.
 
@@ -8,10 +8,10 @@ Web para registrar finanzas familiares en soles. GitHub Pages sirve la interfaz 
 2. En **Authentication**, activa el proveedor Email y desactiva **Allow new users to sign up**. En **Auth Hooks**, configura **Before User Created** con la función `public.sc_guard_signup`.
 3. Copia desde **Connect** la URL del proyecto y la **Publishable key**. Colócalas en `config.js` y vuelve a publicar la carpeta. Sube el número de versión en el `import` de `config.js` para que los navegadores vuelvan a descargarlo. Mantén cualquier `service_role`, clave secreta, contraseña y token de administración fuera del repositorio.
 4. Inserta una fila en `public.sc_setup` desde el SQL Editor con los correos de ambos perfiles (`owner_email` y `partner_email`, en minúsculas), los dos nombres (`owner_name` y `partner_name`), un nombre para el hogar (`household_name`) y el historial JSON en `initial_history`. La tabla queda disponible solo para la administración del proyecto.
-5. En **Authentication → Users → Add user → Create new user**, crea las dos cuentas con contraseñas distintas y activa **Auto Confirm User**. La persona propietaria entra primero con su correo y contraseña. El primer acceso crea el hogar e importa el historial en una sola operación. La otra persona abre Saldo Claro con su correo y contraseña para vincular su perfil al mismo hogar.
+5. En **Authentication → Users → Add user → Create new user**, crea las dos cuentas con contraseñas distintas y activa **Auto Confirm User**. La persona propietaria entra primero con su correo y contraseña. El primer acceso crea el hogar e importa el historial en una sola operación. La otra persona abre Buen Fondo con su correo y contraseña para vincular su perfil al mismo hogar.
 6. Para añadir un historial o restaurar una copia en otro hogar, usa **Ajustes → Importar historial**. La vista previa muestra el número de movimientos y el total. Una segunda importación omite las claves de origen que ya están presentes. Guarda los archivos de historial y respaldo fuera del repositorio.
 
-La sesión se recupera al volver a abrir Saldo Claro en el mismo navegador. **Cerrar sesión** quita el acceso en ese navegador. En otro dispositivo o navegador, entra con tu contraseña.
+La sesión se recupera al volver a abrir Buen Fondo en el mismo navegador. **Cerrar sesión** quita el acceso en ese navegador. En otro dispositivo o navegador, entra con tu contraseña.
 
 ## Cómo se calculan los totales
 

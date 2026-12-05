@@ -6,21 +6,29 @@ import {
 
 export const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 const h = escape;
-const palette = ['#634dcb', '#23977d', '#d17b61', '#487cc0', '#cc9d40', '#aaa5c0'];
+const palette = ['#304A7F', '#547DB6', '#4B8980', '#89A9D8', '#AA7C35', '#A9B7CD'];
 const categoryShare = (amount, total) => amount * 100 / total < 0.5 ? '<1 %' : `${Math.round(amount * 100 / total)} %`;
 
 export const navigation = {
-  summary: ['Resumen', '▦'], movements: ['Movimientos', '≡'], budgets: ['Presupuesto', '▤'],
-  goals: ['Ahorro y metas', '◎'], investments: ['Inversiones', '◈'], settings: ['Ajustes', '⚙'],
+  summary: ['Resumen', '<rect x="3.5" y="3.5" width="7" height="7" rx="1.2"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.2"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.2"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.2"/>'],
+  movements: ['Movimientos', '<path d="M9 6h11M9 12h11M9 18h11M4 6h.1M4 12h.1M4 18h.1"/>'],
+  budgets: ['Presupuesto', '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 9h16M10 9v11"/>'],
+  goals: ['Ahorro y metas', '<circle cx="12" cy="6" r="2"/><path d="M4 11h16v3a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/>'],
+  investments: ['Inversiones', '<path d="M4 19.5h16M7 16v-4M12 16V8m5 8V4.5"/>'],
+  settings: ['Ajustes', '<path d="M4 7h5m5 0h6M4 17h10m5 0h1"/><circle cx="11.5" cy="7" r="2.5"/><circle cx="16.5" cy="17" r="2.5"/>'],
 };
 
 export function brand() {
-  return '<span class="brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>Saldo Claro</span>';
+  return '<span class="brand"><img class="brand-mark" src="./marca-buen-fondo.svg" alt="" width="38" height="38">Buen Fondo</span>';
+}
+
+function navIcon(markup) {
+  return `<svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${markup}</svg>`;
 }
 
 function navButton(page, active, mobileLabel) {
-  const [label, glyph] = navigation[page];
-  return `<button class="nav-button" data-view="${page}"${active === page ? ' aria-current="page"' : ''}><span class="nav-icon" aria-hidden="true">${glyph}</span>${h(mobileLabel || label)}</button>`;
+  const [label, icon] = navigation[page];
+  return `<button class="nav-button" data-view="${page}"${active === page ? ' aria-current="page"' : ''}>${navIcon(icon)}${h(mobileLabel || label)}</button>`;
 }
 
 export function layout({ data, user, view, live, syncError }) {
@@ -29,24 +37,40 @@ export function layout({ data, user, view, live, syncError }) {
   const status = syncError ? 'Revisar conexión' : live ? 'En sincronía' : 'Conectado';
   return `<a class="skip" href="#main">Ir al contenido</a><div class="layout">
     <aside class="rail">${brand()}<nav class="nav" aria-label="Navegación principal">${Object.keys(navigation).map(key => navButton(key, view)).join('')}</nav>
-    <div class="rail-footer"><strong>${h(name)}</strong><small>${h(data.household.name)}</small><br><button class="link-button" data-action="exit">Cerrar sesión</button></div></aside>
+    <div class="rail-footer"><strong>${h(name)}</strong><small>${h(data.household.name)}</small><button class="link-button" data-action="exit">Cerrar sesión</button></div></aside>
     <div><header class="topbar"><div class="topbar-left">${brand()}<strong>${h(data.household.name)}</strong><span class="status"><i class="status-dot${live ? ' live' : ''}"></i>${h(status)}</span></div>
     <div class="topbar-right"><button class="btn primary" data-action="new-move"><span aria-hidden="true">＋</span> Nuevo <span class="sr-only">movimiento</span></button><span class="avatar" title="${h(name)}">${h(initials)}</span></div></header>
     <main id="main" class="page" tabindex="-1"></main></div>
     <nav class="mobile-nav" aria-label="Navegación móvil">${navButton('summary', view)}${navButton('movements', view)}${navButton('goals', view, 'Metas')}${navButton('investments', view, 'Inversión')}
-    <button class="nav-button" data-action="mobile-menu"${['budgets','settings'].includes(view) ? ' aria-current="page"' : ''}><span class="nav-icon" aria-hidden="true">⋯</span>Más</button></nav>
+    <button class="nav-button" data-action="mobile-menu"${['budgets','settings'].includes(view) ? ' aria-current="page"' : ''}>${navIcon('<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>')}Más</button></nav>
   </div>`;
 }
 
 export function entry(configured, user = null, progress = '') {
-  const story = `<div class="entry-story"><h1>Las cuentas de casa, claras.</h1><p>Movimientos, presupuesto y metas en un solo espacio para tu hogar.</p></div>`;
-  if (progress) return `<div class="entry-page">${brand()}<div class="entry-center"><div class="entry-grid">${story}<section class="card entry-card"><h2 role="status">${h(progress)}</h2></section></div></div></div>`;
-  if (user) return `<div class="entry-page">${brand()}<div class="entry-center"><div class="entry-grid">${story}
-    <section class="card entry-card stack"><h2>Acceso pendiente</h2><p class="muted">La cuenta ${h(user.email)} aún no tiene asignado un perfil del hogar.</p>
-    <button class="link-button" data-action="exit">Cerrar sesión</button></section></div></div></div>`;
-  return `<div class="entry-page">${brand()}<div class="entry-center"><div class="entry-grid">${story}
-    <section class="card entry-card"><h2>${configured ? 'Iniciar sesión' : 'Conexión en preparación'}</h2><p class="muted">${configured ? 'Tu sesión se mantendrá abierta en este navegador.' : 'El historial familiar estará disponible aquí cuando se active Supabase.'}</p>
-    ${configured ? `<form id="sign-in-form" class="stack"><label class="field">Correo electrónico<input name="email" type="email" autocomplete="username" required></label><label class="field">Contraseña de Saldo Claro<input name="password" type="password" autocomplete="current-password" required></label><button class="btn primary" type="submit">Entrar</button><p class="notice error" data-form-message role="status"></p></form>` : ''}</section></div></div></div>`;
+  let panel;
+  if (progress) {
+    panel = `<h2 role="status">${h(progress)}</h2>`;
+  } else if (user) {
+    panel = `<h2>Acceso pendiente</h2><p class="muted">La cuenta ${h(user.email)} aún no tiene asignado un perfil del hogar.</p>
+      <button class="link-button" data-action="exit">Cerrar sesión</button>`;
+  } else {
+    panel = `<h2>${configured ? 'Iniciar sesión' : 'Conexión en preparación'}</h2>
+      <p class="muted">${configured ? 'Tu sesión se mantendrá abierta en este navegador.' : 'El historial familiar estará disponible aquí cuando se active Supabase.'}</p>
+      ${configured ? `<form id="sign-in-form" class="stack">
+        <label class="field">Correo electrónico<input name="email" type="email" autocomplete="username" required></label>
+        <label class="field">Contraseña de Buen Fondo<input name="password" type="password" autocomplete="current-password" required></label>
+        <button class="btn primary" type="submit">Entrar</button><p class="notice error" data-form-message role="status"></p>
+      </form>` : ''}`;
+  }
+  return `<div class="entry-page">
+    <header class="entry-header">${brand()}</header>
+    <main class="entry-center"><div class="entry-grid">
+      <div class="entry-story"><img class="entry-emblem" src="./marca-buen-fondo.svg" width="86" height="86" alt="">
+        <h1>Finanzas del hogar</h1><p>Movimientos, presupuesto y metas de ahorro para los dos.</p>
+      </div>
+      <section class="card entry-card">${panel}</section>
+    </div></main>
+  </div>`;
 }
 
 export function options(items, selected = '') {
@@ -66,8 +90,8 @@ function periodSelect(rows, value, addMonths = false) {
   return `<label class="field period-field">Período<select data-filter="period">${options(periodsFor(rows), value)}${(addMonths || value?.length === 7) && months.length ? `<optgroup label="Meses">${options(months, value)}</optgroup>` : ''}</select></label>`;
 }
 
-function heading(title, subtitle, controls = '') {
-  return `<header class="page-heading"><div><h1>${h(title)}</h1><p>${h(subtitle)}</p></div><div class="hero-actions">${controls}</div></header>`;
+function heading(title, subtitle, controls = '', modifier = '') {
+  return `<header class="page-heading${modifier ? ` ${modifier}` : ''}"><div><h1>${h(title)}</h1><p>${h(subtitle)}</p></div>${controls ? `<div class="hero-actions">${controls}</div>` : ''}</header>`;
 }
 
 function empty(title, description = '') {
@@ -75,7 +99,7 @@ function empty(title, description = '') {
 }
 
 function metric(label, value, hint, glyph, tone) {
-  return `<article class="card metric"><div class="metric-top">${h(label)}<span class="metric-icon ${tone}" aria-hidden="true">${glyph}</span></div><strong>${h(currency(value))}</strong><small>${h(hint)}</small></article>`;
+  return `<article class="card metric${tone === 'saving' ? ' metric-saving' : ''}"><div class="metric-top">${h(label)}<span class="metric-icon ${tone}" aria-hidden="true">${glyph}</span></div><strong>${h(currency(value))}</strong><small>${h(hint)}</small></article>`;
 }
 
 function flowChart(rows, period) {
@@ -84,7 +108,7 @@ function flowChart(rows, period) {
   const unit = max ? 10 ** Math.floor(Math.log10(max)) : 100;
   const top = Math.max(100, Math.ceil((max || 100) / unit) * unit);
   return `<section class="card card-body"><header class="card-head"><div><h2>Flujo de dinero</h2><p>Selecciona una barra para revisar los movimientos.</p></div>
-    <div class="chart-legend"><span><i class="swatch" style="--swatch:#6855d0"></i>Ingresos</span><span><i class="swatch" style="--swatch:#bdb0ed"></i>Salidas</span></div></header>
+    <div class="chart-legend"><span><i class="swatch" style="--swatch:var(--flow-income)"></i>Ingresos</span><span><i class="swatch" style="--swatch:var(--flow-outgoing)"></i>Salidas</span></div></header>
     ${!max ? empty('Sin flujo con fecha en este período', 'Los ingresos y las salidas aparecerán aquí al registrar movimientos.') : `<div class="plot" role="group" aria-label="Ingresos y salidas por período"><div class="axis" aria-hidden="true">${[1, .75, .5, .25, 0].map(share => `<span>${h(compactMoney(top * share))}</span>`).join('')}</div>
     <div class="bars" style="--columns:${series.length}">${series.map(row => `<button class="bar-slot" data-action="period-drill" data-period="${h(row.key)}" aria-label="${h(`${row.label}, ingresos ${currency(row.income)}, salidas ${currency(row.out)}`)}"><span class="bar-pair" aria-hidden="true"><i class="bar" style="height:${100 * row.income / top}%"></i><i class="bar outgoing" style="height:${100 * row.out / top}%"></i></span><span class="bar-label">${h(row.label)}</span><span aria-hidden="true" class="bar-tooltip">${h(currency(row.income))} · ${h(currency(row.out))}</span></button>`).join('')}</div></div>`}</section>`;
 }
@@ -130,13 +154,13 @@ export function summaryPage({ data, filters, syncError }) {
   const goal = data.goals[0];
   const advance = goal ? goalProgress(goal, data.moves) : null;
   const unreviewed = rows.filter(needsReview).length;
-  return `${heading('Resumen familiar', 'Ingresos, salidas y ahorro de tu hogar.', periodSelect(data.moves, filters.period, true))}
+  return `${heading('Resumen familiar', 'Ingresos, salidas y ahorro de tu hogar.', periodSelect(data.moves, filters.period, true), 'summary-heading')}
   <div class="stack">
   ${syncError ? '<div class="notice warning">La última sincronización falló. Revisa la conexión y actualiza la vista.</div>' : ''}
   <div class="metric-grid">
     ${metric('Ingresos', sum.income, 'Incluye ingresos de inversión', '+', 'teal')}
     ${metric('Salidas', sum.out, `${currency(sum.expense)} en gastos`, '−', 'rose')}
-    ${metric('Ahorro neto', sum.saved, 'Aportes menos retiros', '◎', '')}
+    ${metric('Ahorro neto', sum.saved, 'Aportes menos retiros', '◎', 'saving')}
     ${metric('Flujo neto', sum.net, 'Ingresos menos salidas', '≈', 'amber')}
   </div>
   <div class="split">${flowChart(rows, filters.period)}${breakdown(rows)}</div>
@@ -192,7 +216,7 @@ export function goalPage({ data, scenarios }) {
   <div class="stack">${data.goals.length ? data.goals.map(goal => {
     const p = goalProgress(goal, data.moves);
     const scenario = scenarios[goal.id] ?? (p.actualMonthly > 0 ? String(p.actualMonthly / 100) : '');
-    return `<article class="card card-body"><div class="card-head"><div><h2>${h(goal.name)}</h2><p>${h(showDate(goal.starts_on))} · ${h(showDate(goal.target_on))}</p></div><div class="actions"><span class="pill ${p.remaining ? 'purple' : 'good'}">${p.remaining ? `${p.percent} %` : 'Meta alcanzada'}</span><button class="btn compact" data-action="edit-goal" data-id="${h(goal.id)}">Editar meta</button></div></div>
+    return `<article class="card card-body"><div class="card-head"><div><h2>${h(goal.name)}</h2><p>${h(showDate(goal.starts_on))} · ${h(showDate(goal.target_on))}</p></div><div class="actions"><span class="pill ${p.remaining ? 'accent' : 'good'}">${p.remaining ? `${p.percent} %` : 'Meta alcanzada'}</span><button class="btn compact" data-action="edit-goal" data-id="${h(goal.id)}">Editar meta</button></div></div>
     ${goal.note ? `<p class="muted">${h(goal.note)}</p>` : ''}${progress(p.percent, 'Avance del ahorro')}
     <div class="detail-metrics"><div><small>Meta</small><strong>${h(currency(p.target))}</strong></div><div><small>Ahorro acumulado</small><strong>${h(currency(p.saved))}</strong></div><div><small>Falta ahorrar</small><strong>${h(currency(p.remaining))}</strong></div><div><small>Necesario por mes</small><strong>${p.requiredMonthly !== null ? h(currency(p.requiredMonthly)) : 'Fecha cerrada'}</strong></div></div>
     <div class="scenario"><label class="field">Aporte mensual para simular<input data-scenario="${h(goal.id)}" inputmode="decimal" maxlength="12" value="${h(scenario)}" placeholder="Ej. 500,00"></label><output data-scenario-result="${h(goal.id)}" aria-live="polite"></output></div>
