@@ -1,5 +1,5 @@
-import { activeRows, amountOf, catLabel, kinds, methods, moveLabel, totals, validDate } from './model.js?v=5';
-import { personName, sorted } from './views.js?v=8';
+import { activeRows, amountOf, catLabel, kinds, methods, moveLabel, totals, validDate } from './model.js?v=10';
+import { orderMovements, personName, sorted } from './views.js?v=10';
 
 const FORMAT = 'saldo-claro/1';
 const MAX_FILE_SIZE = 45 * 1024 * 1024;
@@ -21,9 +21,10 @@ function csvCell(value) {
   return `"${protectedText.replaceAll('"', '""')}"`;
 }
 
-export function exportCsv(data, rows, filtered = false) {
+export function exportCsv(data, rows, filtered = false, order) {
   const headers = ['Fecha', 'Tipo', 'Categoría', 'Subcategoría', 'Concepto', 'Comercio', 'Monto PEN', 'Medio', 'Origen', 'Destino', 'Persona', 'Registró', 'Descripción', 'Inversión', 'Meta', 'Agrupado', 'Estado', 'Archivo de origen', 'Fila de origen', 'Fecha original'];
-  const lines = sorted(rows).map(row => [
+  const ordered = order ? orderMovements(data, rows, order) : sorted(rows);
+  const lines = ordered.map(row => [
     row.happened_on, kinds[row.kind], catLabel(row.category), row.subcategory, moveLabel(row), row.merchant, (amountOf(row) / 100).toFixed(2),
     methods[row.method]?.[0], row.instrument, row.destination, personName(data, row.person_id), personName(data, row.recorded_by), row.note,
     data.projects.find(item => item.id === row.project_id)?.name, data.goals.find(item => item.id === row.goal_id)?.name,

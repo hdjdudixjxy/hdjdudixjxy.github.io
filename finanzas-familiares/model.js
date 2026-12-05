@@ -89,6 +89,16 @@ export function totals(rows) {
   return result;
 }
 
+export function savingsTotals(rows) {
+  let deposits = 0;
+  let withdrawals = 0;
+  for (const row of activeRows(rows)) {
+    if (row.kind === 'saving_in') deposits += amountOf(row);
+    if (row.kind === 'saving_out') withdrawals += amountOf(row);
+  }
+  return { deposits, withdrawals, balance: deposits - withdrawals };
+}
+
 export function filterRows(rows, filters) {
   const normalize = str => String(str ?? '').normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
   const term = normalize(filters.query).trim();
@@ -155,11 +165,14 @@ function monthIndex(date) {
   return year * 12 + month - 1;
 }
 
+export function goalIncludesDate(goal, date) {
+  return Boolean(date && date >= goal.starts_on && date <= goal.target_on);
+}
+
 export function goalProgress(goal, rows, asOf = today()) {
   const target = Number(goal.target_cents);
-  const cutoff = asOf < goal.target_on ? asOf : goal.target_on;
-  const saved = activeRows(rows).filter(row => row.goal_id === goal.id && row.happened_on && row.happened_on >= goal.starts_on && row.happened_on <= cutoff)
-    .reduce((total, row) => total + (row.kind === 'saving_in' ? amountOf(row) : row.kind === 'saving_out' ? -amountOf(row) : 0), 0);
+  const inPeriod = rows.filter(row => row.goal_id === goal.id && goalIncludesDate(goal, row.happened_on) && row.happened_on <= asOf);
+  const saved = savingsTotals(inPeriod).balance;
   const remaining = Math.max(0, target - saved);
   const firstMonth = monthIndex(goal.starts_on);
   const lastMonth = monthIndex(goal.target_on);

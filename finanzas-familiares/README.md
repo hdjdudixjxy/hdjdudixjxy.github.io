@@ -17,7 +17,7 @@ La sesión se recupera al volver a abrir Buen Fondo en el mismo navegador. **Cer
 
 - **Ingresos** incluye el ingreso de inversión. **Salidas** suma los gastos, las compras de inversión y los costos de inversión. **Flujo neto** es la diferencia.
 - Una transferencia entre cuentas, incluido el pago de una tarjeta cuando la compra ya fue registrada, queda fuera de ingresos y salidas. El canal de pago y la tarjeta, cuenta o billetera tienen filtros distintos.
-- Los aportes menos los retiros se muestran en **Ahorro neto**. El avance de una meta suma los aportes y retiros vinculados desde el inicio hasta hoy o hasta la fecha límite si ya pasó. La simulación multiplica el aporte mensual ingresado por los meses disponibles y lo suma al ahorro acumulado.
+- Los aportes menos los retiros se muestran en **Ahorro neto**. En **Ahorro y metas → General** aparecen los aportes y retiros de todos los años. En **Por metas** se puede elegir una meta y consultar todo su historial vinculado. El avance solo toma los movimientos con fecha dentro del período de la meta y hasta hoy. Cada meta conserva sus fechas al cambiar de año. La simulación multiplica el aporte mensual ingresado por los meses disponibles y lo suma al ahorro del período.
 - El resultado de una inversión resta del ingreso tanto los costos como el capital invertido. La compra inicial, los ingresos y los costos se registran una vez y se reflejan en el panel general.
 - El histórico conserva la fila, fecha y categoría originales. **Sin fecha** muestra fechas pendientes. **Gastos agrupados** ayuda a buscar solapamientos con gastos individuales. Marca los medios de pago desconocidos como **Por confirmar** hasta verificar los comprobantes.
 

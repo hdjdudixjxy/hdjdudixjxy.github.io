@@ -1,8 +1,8 @@
 import {
   categories, methods, kinds, outgoing, incoming, saving, expenseCategories, allInstruments,
   currency, compactMoney, today, showDate, catLabel, moveLabel, methodLabel, amountOf, activeRows,
-  totals, periodsFor, flowSeries, categoryTotals, goalProgress, investmentTotals, needsReview,
-} from './model.js?v=5';
+  totals, savingsTotals, periodsFor, flowSeries, categoryTotals, goalIncludesDate, goalProgress, investmentTotals, needsReview,
+} from './model.js?v=10';
 
 export const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 const h = escape;
@@ -135,8 +135,70 @@ export function progress(value, label, over = false) {
   return `<div class="progress${over ? ' over' : ''}" role="progressbar" aria-label="${h(label)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${width}"><span style="width:${width}%"></span></div>`;
 }
 
+function newestFirst(a, b) {
+  return (b.happened_on || '').localeCompare(a.happened_on || '')
+    || (b.created_at || '').localeCompare(a.created_at || '')
+    || moveLabel(a).localeCompare(moveLabel(b), 'es');
+}
+
 export function sorted(rows) {
-  return [...rows].sort((a, b) => (b.happened_on || '').localeCompare(a.happened_on || '') || (b.created_at || '').localeCompare(a.created_at || '') || moveLabel(a).localeCompare(moveLabel(b), 'es'));
+  return [...rows].sort(newestFirst);
+}
+
+export const defaultMovementOrder = Object.freeze({ key: 'date', direction: 'desc' });
+
+const alphabetic = [['asc', 'A a Z'], ['desc', 'Z a A']];
+const movementColumns = {
+  date: ['Fecha', row => row.happened_on, [['desc', 'más reciente primero'], ['asc', 'más antigua primero']]],
+  concept: ['Concepto', moveLabel, alphabetic],
+  category: ['Categoría', row => [catLabel(row.category), row.subcategory].filter(Boolean).join(' · '), alphabetic],
+  method: ['Medio', methodLabel, alphabetic],
+  person: ['Persona', (row, data) => personName(data, row.person_id), alphabetic],
+  amount: ['Monto', amountOf, [['asc', 'menor a mayor'], ['desc', 'mayor a menor']]],
+};
+const movementCollator = new Intl.Collator('es-PE', { sensitivity: 'base', numeric: true });
+
+export function orderMovements(data, rows, order = defaultMovementOrder) {
+  const [, read] = movementColumns[order.key];
+  const direction = order.direction === 'desc' ? -1 : 1;
+  return rows.map(row => ({ row, value: read(row, data) })).sort((left, right) => {
+    if (left.value == null || right.value == null) {
+      if (left.value == null && right.value == null) return newestFirst(left.row, right.row);
+      return left.value == null ? 1 : -1;
+    }
+    const comparison = typeof left.value === 'number' ? left.value - right.value : movementCollator.compare(left.value, right.value);
+    return comparison * direction || newestFirst(left.row, right.row);
+  }).map(item => item.row);
+}
+
+function movementHeader(key, order) {
+  const [label, , directions] = movementColumns[key];
+  const selected = order.key === key;
+  const ariaSort = selected ? ` aria-sort="${order.direction === 'asc' ? 'ascending' : 'descending'}"` : '';
+  return `<th scope="col"${key === 'amount' ? ' class="table-money"' : ''}${ariaSort}>
+    <button type="button" class="sort-header" data-action="sort-movements" data-column="${key}" data-default-order="${directions[0][0]}">${label}<span class="sort-caret" aria-hidden="true"></span></button>
+    <span class="mobile-table-label">${label}</span></th>`;
+}
+
+function movementOrderSelect(order) {
+  const choices = Object.entries(movementColumns).flatMap(([key, [label, , directions]]) =>
+    directions.map(([direction, description]) => [`${key}:${direction}`, `${label} · ${description}`]));
+  return `<label class="field mobile-movement-sort">Ordenar por<select data-movement-order>${options(choices, `${order.key}:${order.direction}`)}</select></label>`;
+}
+
+function pageOf(rows, page) {
+  const pageSize = 20;
+  const pages = Math.max(1, Math.ceil(rows.length / pageSize));
+  const current = Math.max(1, Math.min(pages, page));
+  return { pages, current, visible: rows.slice((current - 1) * pageSize, current * pageSize) };
+}
+
+function pager(current, pages, action) {
+  if (pages <= 1) return '';
+  return `<nav class="pager" aria-label="Páginas del historial"><span>Página ${current} de ${pages}</span><div class="actions">
+    <button class="btn compact" data-action="${action}" data-page="${current - 1}" ${current === 1 ? 'disabled' : ''}>Anterior</button>
+    <button class="btn compact" data-action="${action}" data-page="${current + 1}" ${current === pages ? 'disabled' : ''}>Siguiente</button>
+  </div></nav>`;
 }
 
 function styledAmount(row) {
@@ -164,7 +226,7 @@ export function summaryPage({ data, filters, syncError }) {
     ${metric('Flujo neto', sum.net, 'Ingresos menos salidas', '≈', 'amber')}
   </div>
   <div class="split">${flowChart(rows, filters.period)}${breakdown(rows)}</div>
-  <div class="half"><section class="card card-body hero-progress"><div class="card-head"><div><h2>Meta de ahorro</h2><p>${h(goal?.name ?? 'Ahorro familiar')}</p></div><button class="btn compact" data-view="goals">Ver metas</button></div>
+  <div class="half"><section class="card card-body hero-progress"><div class="card-head"><div><h2>Meta de ahorro</h2><p>${h(goal?.name ?? 'Ahorro familiar')}</p></div><button class="btn compact" data-action="view-savings-goal" data-goal-id="${h(goal?.id)}">Ver metas</button></div>
   ${advance ? `<div class="goal-main">${h(currency(advance.saved))}</div>${progress(advance.percent, 'Avance de la meta')}<div class="progress-line"><span>De ${h(currency(advance.target))}</span><strong>${advance.percent} %</strong></div>` : '<p class="muted">Crea una meta para ver el avance de los aportes.</p>'}</section>
   <section class="card card-body"><div class="card-head"><div><h2>Movimientos recientes</h2>${unreviewed ? `<button class="link-button" data-action="review-drill">${unreviewed} por revisar</button>` : ''}</div><button class="btn compact" data-view="movements">Ver registro</button></div>
   ${rows.length ? `<ul class="recent-list">${sorted(rows).slice(0, 4).map(row => `<li><button class="recent-row" data-action="edit-move" data-id="${h(row.id)}"><span><strong>${h(moveLabel(row))}</strong><small>${h(showDate(row.happened_on))} · ${h(catLabel(row.category))}</small></span>${styledAmount(row)}</button></li>`).join('')}</ul>` : empty('Sin movimientos')}</section></div></div>`;
@@ -196,32 +258,100 @@ export function movementPage({ data, filters }) {
   <section class="card card-body" id="movement-results" aria-label="Resultados"></section></div>`;
 }
 
-export function movementResults(data, rows, page) {
-  const pageSize = 20;
-  const pages = Math.max(1, Math.ceil(rows.length / pageSize));
-  const current = Math.min(pages, page);
-  const visible = sorted(rows).slice((current - 1) * pageSize, current * pageSize);
-  const sum = totals(rows);
+export function movementResults(data, rows, page, order = defaultMovementOrder) {
   if (!rows.length) return empty('Sin movimientos con esos filtros', 'Prueba otro período o registra un movimiento.');
+  const { current, pages, visible } = pageOf(orderMovements(data, rows, order), page);
+  const sum = totals(rows);
   return `<div class="summary-strip"><strong>${rows.length} ${rows.length === 1 ? 'movimiento' : 'movimientos'}</strong><span>Ingresos <strong>${h(currency(sum.income))}</strong></span><span>Salidas <strong>${h(currency(sum.out))}</strong></span><span>Ahorro neto <strong>${h(currency(sum.saved))}</strong></span></div>
-  <div class="table-wrap"><table aria-label="Registro de movimientos" role="table"><thead><tr><th scope="col">Fecha</th><th scope="col">Concepto</th><th scope="col">Categoría</th><th scope="col">Medio</th><th scope="col">Persona</th><th scope="col" class="table-money">Monto</th><th scope="col"><span class="sr-only">Acciones</span></th></tr></thead><tbody>
+  ${movementOrderSelect(order)}
+  <div class="table-wrap"><table aria-label="Registro de movimientos" role="table"><thead><tr>${Object.keys(movementColumns).map(key => movementHeader(key, order)).join('')}<th scope="col"><span class="sr-only">Acciones</span></th></tr></thead><tbody>
   ${visible.map(row => `<tr><td class="table-date">${h(showDate(row.happened_on))}</td><td class="table-concept"><strong>${h(moveLabel(row))}</strong>${row.merchant ? `<small>${h(row.merchant)}</small>` : ''}<small>${h(kinds[row.kind])}${row.voided ? ' · Anulado' : row.is_aggregate ? ' · Agrupado' : needsReview(row) ? ' · Por revisar' : ''}</small></td>
   <td class="table-category">${h(catLabel(row.category))}${row.subcategory ? `<small>${h(row.subcategory)}</small>` : ''}</td><td class="table-method">${h(methodLabel(row))}${row.instrument && row.method !== 'cash' ? `<small>${h(methods[row.method]?.[0])}</small>` : ''}</td><td class="table-person">${h(personName(data, row.person_id))}</td><td class="table-money">${styledAmount(row)}</td>
   <td class="table-edit"><button class="btn compact" data-action="edit-move" data-id="${h(row.id)}" aria-label="${h(`Ver ${moveLabel(row)}`)}">Ver</button></td></tr>`).join('')}
-  </tbody></table></div>${pages > 1 ? `<div class="pager"><span>Página ${current} de ${pages}</span><div class="actions"><button class="btn compact" data-action="page" data-page="${current - 1}" ${current === 1 ? 'disabled' : ''}>Anterior</button><button class="btn compact" data-action="page" data-page="${current + 1}" ${current === pages ? 'disabled' : ''}>Siguiente</button></div></div>` : ''}`;
+  </tbody></table></div>${pager(current, pages, 'page')}`;
 }
 
-export function goalPage({ data, scenarios }) {
-  return `${heading('Ahorro y metas', 'Registra aportes y retiros y proyecta el avance de cada meta.', '<button class="btn primary" data-action="new-goal">Nueva meta</button>')}
-  <div class="stack">${data.goals.length ? data.goals.map(goal => {
-    const p = goalProgress(goal, data.moves);
-    const scenario = scenarios[goal.id] ?? (p.actualMonthly > 0 ? String(p.actualMonthly / 100) : '');
-    return `<article class="card card-body"><div class="card-head"><div><h2>${h(goal.name)}</h2><p>${h(showDate(goal.starts_on))} · ${h(showDate(goal.target_on))}</p></div><div class="actions"><span class="pill ${p.remaining ? 'accent' : 'good'}">${p.remaining ? `${p.percent} %` : 'Meta alcanzada'}</span><button class="btn compact" data-action="edit-goal" data-id="${h(goal.id)}">Editar meta</button></div></div>
-    ${goal.note ? `<p class="muted">${h(goal.note)}</p>` : ''}${progress(p.percent, 'Avance del ahorro')}
-    <div class="detail-metrics"><div><small>Meta</small><strong>${h(currency(p.target))}</strong></div><div><small>Ahorro acumulado</small><strong>${h(currency(p.saved))}</strong></div><div><small>Falta ahorrar</small><strong>${h(currency(p.remaining))}</strong></div><div><small>Necesario por mes</small><strong>${p.requiredMonthly !== null ? h(currency(p.requiredMonthly)) : 'Fecha cerrada'}</strong></div></div>
-    <div class="scenario"><label class="field">Aporte mensual para simular<input data-scenario="${h(goal.id)}" inputmode="decimal" maxlength="12" value="${h(scenario)}" placeholder="Ej. 500,00"></label><output data-scenario-result="${h(goal.id)}" aria-live="polite"></output></div>
-    <div class="actions"><button class="btn primary" data-action="new-move" data-kind="saving_in" data-goal="${h(goal.id)}">Registrar aporte</button><button class="btn" data-action="new-move" data-kind="saving_out" data-goal="${h(goal.id)}">Registrar retiro</button></div></article>`;
-  }).join('') : empty('Aún no hay metas', 'Crea una meta con un monto y una fecha límite.')}</div>`;
+function savingsActions(goalId = '') {
+  return `<div class="actions">
+    <button class="btn primary" data-action="new-move" data-kind="saving_in" data-goal="${h(goalId)}">Registrar aporte</button>
+    <button class="btn" data-action="new-move" data-kind="saving_out" data-goal="${h(goalId)}">Registrar retiro</button>
+  </div>`;
+}
+
+function savingsHistory(data, rows, page, selectedGoal = null) {
+  const title = selectedGoal ? 'Historial de la meta' : 'Historial de ahorro';
+  const description = selectedGoal ? 'Aportes y retiros vinculados de todas las fechas.' : 'Aportes y retiros registrados en todos los años.';
+  const { pages, current, visible } = pageOf(sorted(rows), page);
+  const goalsById = new Map(data.goals.map(goal => [goal.id, goal]));
+  const date = today();
+  return `<section id="savings-history" class="card card-body" tabindex="-1" aria-labelledby="savings-history-title">
+    <header class="card-head"><div><h2 id="savings-history-title">${title}</h2><p>${description}</p></div>
+      ${!selectedGoal && data.goals.length ? savingsActions() : ''}
+    </header>
+    ${rows.length ? `<div class="table-wrap"><table class="savings-history-table" aria-labelledby="savings-history-title" role="table">
+      <thead><tr><th scope="col">Fecha</th><th scope="col">Concepto</th>${selectedGoal ? '' : '<th scope="col">Meta</th>'}<th scope="col">Destino</th><th scope="col" class="table-money">Monto</th><th scope="col"><span class="sr-only">Acciones</span></th></tr></thead>
+      <tbody>${visible.map(row => {
+        const goal = goalsById.get(row.goal_id);
+        let timing = '';
+        if (goal && row.happened_on) {
+          if (!goalIncludesDate(goal, row.happened_on)) timing = 'Fuera del período de la meta';
+          else if (row.happened_on > date) timing = 'Fecha futura';
+        }
+        return `<tr>
+          <td class="table-date">${h(showDate(row.happened_on))}</td>
+          <td class="table-concept"><strong>${h(moveLabel(row))}</strong><small>${h(kinds[row.kind])}</small>${timing ? `<small class="savings-timing">${timing}</small>` : ''}</td>
+          ${selectedGoal ? '' : `<td class="table-category">${h(goal?.name || 'Sin meta')}</td>`}
+          <td class="table-method">${h(row.destination || 'Sin indicar')}</td>
+          <td class="table-money">${styledAmount(row)}</td>
+          <td class="table-edit"><button class="btn compact" data-action="edit-move" data-id="${h(row.id)}" aria-label="${h(`Ver ${moveLabel(row)}`)}">Ver</button></td>
+        </tr>`;
+      }).join('')}</tbody></table></div>${pager(current, pages, 'savings-page')}` : empty('Sin movimientos de ahorro', 'Los aportes y retiros registrados aparecerán aquí.')}
+  </section>`;
+}
+
+function savingsOverview(data, rows, page) {
+  const balance = savingsTotals(rows);
+  return `<div class="metric-grid savings-metrics">
+    ${metric('Saldo de ahorro', balance.balance, 'Aportes menos retiros', '◎', 'saving')}
+    ${metric('Aportes', balance.deposits, 'Total registrado', '+', 'teal')}
+    ${metric('Retiros', balance.withdrawals, 'Total registrado', '−', 'rose')}
+  </div>${savingsHistory(data, rows, page)}`;
+}
+
+function savingsByGoal(data, rows, scenarios, savings) {
+  const goal = data.goals.find(item => item.id === savings.goalId) || data.goals[0];
+  if (!goal) return empty('Aún no hay metas', 'Crea una meta con un monto y una fecha límite.');
+  const linked = rows.filter(row => row.goal_id === goal.id);
+  const p = goalProgress(goal, linked);
+  const scenario = scenarios[goal.id] ?? (p.actualMonthly > 0 ? String(p.actualMonthly / 100) : '');
+  return `<label class="field savings-goal-picker">Meta<select data-goal-selector>${options(data.goals.map(item => [item.id, item.name]), goal.id)}</select></label>
+    <article class="card card-body">
+      <header class="card-head"><div><h2>${h(goal.name)}</h2><p>Del ${h(showDate(goal.starts_on))} al ${h(showDate(goal.target_on))}</p></div>
+        <div class="actions"><span class="pill ${p.remaining ? 'accent' : 'good'}">${p.remaining ? `${p.percent} %` : 'Meta alcanzada'}</span><button class="btn compact" data-action="edit-goal" data-id="${h(goal.id)}">Editar meta</button></div>
+      </header>
+      ${goal.note ? `<p class="muted">${h(goal.note)}</p>` : ''}
+      ${progress(p.percent, 'Avance de la meta')}
+      <div class="detail-metrics">
+        <div><small>Meta</small><strong>${h(currency(p.target))}</strong></div>
+        <div><small>Ahorro en el período</small><strong>${h(currency(p.saved))}</strong></div>
+        <div><small>Falta ahorrar</small><strong>${h(currency(p.remaining))}</strong></div>
+        <div><small>Necesario por mes</small><strong>${p.requiredMonthly !== null ? h(currency(p.requiredMonthly)) : 'Fecha cerrada'}</strong></div>
+      </div>
+      <p class="savings-linked-total">Saldo vinculado de todas las fechas <strong>${h(currency(savingsTotals(linked).balance))}</strong></p>
+      <div class="scenario"><label class="field">Aporte mensual para simular<input data-scenario="${h(goal.id)}" inputmode="decimal" maxlength="12" value="${h(scenario)}" placeholder="Ej. 500,00"></label><output data-scenario-result="${h(goal.id)}" aria-live="polite"></output></div>
+      ${savingsActions(goal.id)}
+    </article>
+    ${savingsHistory(data, linked, savings.page, goal)}`;
+}
+
+export function goalPage({ data, scenarios, savings }) {
+  const rows = activeRows(data.moves).filter(row => saving.has(row.kind));
+  return `${heading('Ahorro y metas', 'Consulta tus aportes, retiros y el avance de tus metas.', '<button class="btn primary" data-action="new-goal">Nueva meta</button>')}
+    <nav class="savings-views" aria-label="Vistas de ahorro">
+      <button class="btn" data-action="savings-view" data-savings-view="general" aria-pressed="${savings.tab === 'general'}">General</button>
+      <button class="btn" data-action="savings-view" data-savings-view="goals" aria-pressed="${savings.tab === 'goals'}">Por metas</button>
+    </nav>
+    <div class="stack">${savings.tab === 'goals' ? savingsByGoal(data, rows, scenarios, savings) : savingsOverview(data, rows, savings.page)}</div>`;
 }
 
 export function investmentPage({ data }) {

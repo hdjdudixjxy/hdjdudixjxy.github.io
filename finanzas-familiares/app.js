@@ -1,18 +1,19 @@
-import { currency, today, goalProgress, parseMoney, filterRows } from './model.js?v=5';
+import { currency, today, goalProgress, parseMoney, filterRows } from './model.js?v=10';
 import { cloudStore, hasSavedSession, projectConfig } from './store.js?v=7';
 import { escape as h, layout, entry, navigation, summaryPage, movementPage, movementResults, goalPage,
-  investmentPage, budgetPage, settingsPage, personName } from './views.js?v=8';
+  investmentPage, budgetPage, settingsPage, personName, defaultMovementOrder } from './views.js?v=10';
 import { moveForm, adaptMove, readMove, goalForm, readGoal, projectForm, readProject, budgetForm, readBudget,
-  confirmVoid, formFooter } from './forms.js?v=8';
-import { readImport, importStats, exportCsv, exportBackup } from './files.js?v=8';
+  confirmVoid, formFooter } from './forms.js?v=10';
+import { readImport, importStats, exportCsv, exportBackup } from './files.js?v=10';
 
 const root = document.querySelector('#app');
 const dialog = document.querySelector('#dialog');
 const toast = document.querySelector('#notifications');
 const newFilters = (period = 'all') => ({ period, query: '', kind: '', flow: '', category: '', subcategory: '', method: '', instrument: '', person: '', project: '', review: '', voided: false });
+const newSavings = () => ({ tab: 'general', goalId: '', page: 1 });
 const state = {
   config: projectConfig(), store: null, user: null, data: null, view: 'summary', mode: null, live: false, syncError: false,
-  filters: newFilters(), page: 1, budgetMonth: today().slice(0, 7), scenarios: {},
+  filters: newFilters(), page: 1, movementOrder: defaultMovementOrder, budgetMonth: today().slice(0, 7), scenarios: {}, savings: newSavings(),
 };
 const views = { summary: summaryPage, movements: movementPage, goals: goalPage, investments: investmentPage, budgets: budgetPage, settings: settingsPage };
 let currentModal = {};
@@ -56,7 +57,14 @@ function visibleRows() { return filterRows(state.data.moves, state.filters); }
 
 function renderMovements() {
   const container = root.querySelector('#movement-results');
-  if (container) container.innerHTML = movementResults(state.data, visibleRows(), state.page);
+  if (container) container.innerHTML = movementResults(state.data, visibleRows(), state.page, state.movementOrder);
+}
+
+function setMovementOrder(key, direction, focusTarget) {
+  state.movementOrder = { key, direction };
+  state.page = 1;
+  renderMovements();
+  root.querySelector(focusTarget)?.focus({ preventScroll: true });
 }
 
 function updateScenario(input) {
@@ -109,6 +117,12 @@ function goToMovements(filters = {}) {
   state.filters = { ...newFilters(state.filters.period), ...filters };
   state.page = 1;
   navigate('movements');
+}
+
+function viewSavingsGoal(goalId) {
+  Object.assign(state.savings, { tab: 'goals', goalId, page: 1 });
+  if (state.view === 'goals') renderContent();
+  else navigate('goals');
 }
 
 function scheduleRefresh() {
@@ -167,7 +181,10 @@ function clearSession(progress = '') {
   stopAuth?.();
   stopAuth = null;
   clearTimeout(refreshTimer);
-  Object.assign(state, { store: null, user: null, data: null, mode: null, view: 'summary', live: false, syncError: false, filters: newFilters(), scenarios: {}, page: 1 });
+  Object.assign(state, {
+    store: null, user: null, data: null, mode: null, view: 'summary', live: false, syncError: false,
+    filters: newFilters(), scenarios: {}, page: 1, movementOrder: defaultMovementOrder, savings: newSavings(),
+  });
   if (dialog.open) dialog.close();
   if (progress) root.innerHTML = entry(!!state.config, null, progress);
   else renderRoot();
@@ -216,10 +233,11 @@ async function runForm(form, operation) {
 }
 
 async function saveRecord(form, table, fields, row, message) {
-  await state.store.save(table, state.data.household.id, fields, row);
+  const saved = await state.store.save(table, state.data.household.id, fields, row);
   if (form.isConnected && dialog.open) dialog.close();
   const ok = await refreshData();
   notify(ok ? message : 'Se guardó el cambio. Actualiza la vista para comprobarlo.');
+  return saved;
 }
 
 async function openHousehold(store, user) {
@@ -336,13 +354,35 @@ const actions = {
   'project-drill': button => goToMovements({ project: button.dataset.id, period: 'all' }),
   'clear-filters': () => goToMovements({ period: 'all' }),
   page: button => { state.page = Math.max(1, Number(button.dataset.page)); renderMovements(); },
+  'sort-movements': button => {
+    const { column, defaultOrder } = button.dataset;
+    const current = state.movementOrder;
+    let direction = defaultOrder;
+    if (current.key === column) direction = current.direction === 'asc' ? 'desc' : 'asc';
+    setMovementOrder(column, direction, '#movement-results th[aria-sort] button');
+  },
+  'savings-view': button => {
+    const tab = button.dataset.savingsView;
+    if (tab === state.savings.tab) return;
+    Object.assign(state.savings, { tab, page: 1 });
+    renderContent();
+    root.querySelector('.savings-views [aria-pressed="true"]')?.focus({ preventScroll: true });
+  },
+  'view-savings-goal': button => viewSavingsGoal(button.dataset.goalId),
+  'savings-page': button => {
+    state.savings.page = Math.max(1, Number(button.dataset.page));
+    renderContent();
+    const history = root.querySelector('#savings-history');
+    history?.focus({ preventScroll: true });
+    history?.scrollIntoView({ block: 'start' });
+  },
   'new-goal': () => modal('Nueva meta', goalForm(null)),
   'edit-goal': button => { const row = find('goals', button.dataset.id); if (row) modal('Editar meta', goalForm(row), { row }); },
   'new-project': () => modal('Nueva inversión', projectForm(null)),
   'edit-project': button => { const row = find('projects', button.dataset.id); if (row) modal('Editar inversión', projectForm(row), { row }); },
   'new-budget': () => modal('Límite del presupuesto', budgetForm(null, state.budgetMonth)),
   'edit-budget': button => { const row = find('budgets', button.dataset.id); if (row) modal('Editar límite', budgetForm(row, state.budgetMonth), { row }); },
-  'export-filtered': () => exportCsv(state.data, visibleRows(), true),
+  'export-filtered': () => exportCsv(state.data, visibleRows(), true, state.movementOrder),
   'export-all': () => exportCsv(state.data, state.data.moves),
   backup: () => exportBackup(state.data),
   import: openImport,
@@ -366,7 +406,10 @@ const submissions = {
     const row = currentModal.row;
     return saveRecord(form, 'moves', { voided: !row.voided }, row, row.voided ? 'Movimiento restaurado.' : 'Movimiento anulado.');
   },
-  'goal-form': form => saveRecord(form, 'goals', readGoal(form), currentModal.row, 'Meta guardada.'),
+  'goal-form': async form => {
+    const saved = await saveRecord(form, 'goals', readGoal(form), currentModal.row, 'Meta guardada.');
+    if (state.view === 'goals' && saved?.id) viewSavingsGoal(saved.id);
+  },
   'project-form': form => saveRecord(form, 'projects', readProject(form), currentModal.row, 'Inversión guardada.'),
   'budget-form': form => {
     const fields = readBudget(form);
@@ -420,6 +463,12 @@ document.addEventListener('change', event => {
     state.page = 1;
     renderContent();
     root.querySelector(`[data-filter="${key}"]`)?.focus({ preventScroll: true });
+  } else if (input.matches('[data-movement-order]')) {
+    const [column, direction] = input.value.split(':');
+    setMovementOrder(column, direction, '[data-movement-order]');
+  } else if (input.matches('[data-goal-selector]')) {
+    viewSavingsGoal(input.value);
+    root.querySelector('[data-goal-selector]')?.focus({ preventScroll: true });
   } else if (input.matches('[data-budget-month]') && input.value) {
     state.budgetMonth = input.value;
     renderContent();
